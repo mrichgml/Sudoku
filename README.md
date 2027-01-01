@@ -2,9 +2,18 @@
 
 A desktop Sudoku game for Windows, Linux and, later, Mac. You can play Classic at five levels. Mini and Diagonal boards, colour themes and hints come next.
 
+## Install
+
+Download from the [releases page](https://github.com/mrichgml/Sudoku/releases). You do not need to install .NET.
+
+- **Windows 10 or 11:** run `Sudoku-…-Windows-Setup.exe`. It installs for your account only, without administrator rights, and adds Start menu and desktop shortcuts. The installer is not signed yet, so Windows may warn about it: choose **More info**, then **Run anyway**.
+- **Linux (64-bit Intel or AMD):** make `Sudoku-…-Linux.AppImage` executable and open it. There is nothing to install.
+
+Uninstalling keeps your saved game.
+
 ## Play
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+To run from source, you need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```
 dotnet run -c Release --project src/Sudoku.App
@@ -38,6 +47,12 @@ dotnet run -c Release --project tools/Sudoku.Tool -- measure --count 100
 ```
 
 `rate` prints every step of the solution with its reason.
+
+## Make the installers
+
+Publishing a GitHub release with a tag such as `v1.1.0` builds the installers, tests them on Windows and Linux, and attaches them to the release. Every pull request builds test copies too.
+
+To build them yourself on Linux, install `squashfs-tools` and run `packaging/pack.sh 1.1.0`. They appear in `artifacts/installers`.
 
 ## Levels
 
