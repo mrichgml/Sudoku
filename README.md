@@ -1,6 +1,6 @@
 # Sudoku
 
-A desktop Sudoku game for Windows, Linux and, later, Mac. You can play Classic, Mini (4×4 and 6×6), Diagonal and Jigsaw puzzles at up to five levels, or the daily puzzle that is the same for everyone. Killer comes next.
+A desktop Sudoku game for Windows, Linux and, later, Mac. You can play Classic, Mini (4×4 and 6×6), Diagonal, Jigsaw and Killer puzzles at up to five levels, or the daily puzzle that is the same for everyone.
 
 ## Install
 
@@ -61,6 +61,10 @@ dotnet run -c Release --project tools/Sudoku.Tool -- measure --count 100
 
 `rate` prints every step of the solution with its reason.
 
+## Enter your own puzzle
+
+Choose **New game**, pick Classic, Mini or Diagonal, then **Enter your own puzzle**. Type the digits row by row, with 0 for an empty cell, or paste them as text. Sudoku checks that there is exactly one solution before you start. These games do not count in the statistics.
+
 ## Make the installers
 
 Publishing a GitHub release with a tag such as `v1.1.0` builds the installers, tests them on Windows and Linux, and attaches them to the release. Every pull request builds test copies too.
@@ -79,6 +83,15 @@ A level is set by the hardest technique a puzzle needs, not by how many digits i
 | Hard | Naked and hidden pairs and triples |
 | Expert | X-Wing, XY-Wing, simple colouring, Swordfish |
 
-Classic, Diagonal and Jigsaw have every level. Every Jigsaw puzzle has its own region shapes. Small grids rarely need the harder techniques, so Mini 4×4 has Beginner only, and Mini 6×6 has every level except Hard.
+Killer puzzles start empty: the digits in each dashed cage are all different and add up to its total. They also use these techniques:
+
+| Level | Killer technique |
+| --- | --- |
+| Beginner | Last cell of a cage; totals with only one possible set of digits |
+| Easy | Digits that no set can use; the rule of 45 for one row, column or box |
+| Medium | Digits a cage must contain; totals checked against each cell's possible digits |
+| Hard | The rule of 45 across two to four rows, columns or boxes |
+
+Classic, Diagonal, Jigsaw and Killer have every level. Every Jigsaw puzzle has its own region shapes. Small grids rarely need the harder techniques, so Mini 4×4 has Beginner only, and Mini 6×6 has every level except Hard.
 
 To retune levels, edit `src/Sudoku.Engine/Solving/Technique.cs`.

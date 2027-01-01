@@ -35,6 +35,9 @@ public sealed class Game
     /// <summary>The date, when this is a daily puzzle.</summary>
     public DateOnly? Daily { get; init; }
 
+    /// <summary>Whether the player typed in the puzzle. These do not count in the statistics.</summary>
+    public bool IsOwn { get; init; }
+
     public bool CanUndo => _done > 0 && !IsSolved;
     public bool CanRedo => _done < _moves.Count;
     public bool IsSolved => _values.AsSpan().SequenceEqual(Puzzle.Solution.ToArray());
@@ -49,14 +52,15 @@ public sealed class Game
     /// <summary>How many of a digit are still to be placed. It is never below zero.</summary>
     public int Remaining(int digit) => Math.Max(0, Type.Size - _values.Count(v => v == digit));
 
-    /// <summary>Whether a cell repeats a digit that is already in its row, column or other group.</summary>
+    /// <summary>Whether a cell repeats a digit that is already in its row, column or other group, or is in a full cage with the wrong total.</summary>
     public bool IsConflict(int cell)
     {
-        if (_values[cell] != 0)
-            foreach (var peer in Type.PeersOf(cell))
-                if (_values[peer] == _values[cell])
-                    return true;
-        return false;
+        if (_values[cell] == 0)
+            return false;
+        foreach (var peer in Type.PeersOf(cell))
+            if (_values[peer] == _values[cell])
+                return true;
+        return Type.CageOf(cell) is { } cage && CageSums.Left(cage, _values) is (0, not 0, _);
     }
 
     /// <summary>Whether a cell holds a digit that is not in the solution.</summary>
@@ -74,10 +78,26 @@ public sealed class Game
             foreach (var peer in Type.PeersOf(cell))
                 if (_values[peer] != 0)
                     notes &= ~Bit(_values[peer]);
+            if (Type.CageOf(cell) is { } cage)
+            {
+                var (count, sum, used) = CageSums.Left(cage, _values);
+                notes &= CageSums.Digits(count, sum, used);
+            }
             if (notes != _notes[cell])
                 move.Add(new(cell, 0, _notes[cell], 0, notes));
         }
         return move.Count > 0 && Do([.. move]);
+    }
+
+    /// <summary>Replaces every digit and note that can be changed, as one move.</summary>
+    public bool EnterAll(IReadOnlyList<int> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        foreach (var digit in values.Where(d => d != 0))
+            CheckDigit(digit);
+        CellChange[] move = [.. Enumerable.Range(0, Type.CellCount).Where(c => CanChange(c) && (_values[c] != values[c] || _notes[c] != 0))
+            .Select(c => new CellChange(c, _values[c], _notes[c], values[c], 0))];
+        return move.Length > 0 && Do(move);
     }
 
     /// <summary>Writes a digit, or clears it if it is already there. Matching notes nearby are tidied away.</summary>

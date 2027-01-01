@@ -25,13 +25,18 @@ public sealed class GameType
         [Level.Beginner, Level.Easy, Level.Medium, Level.Hard, Level.Expert],
         [.. "111113333112122333122225563444225563445555666744495696747899696777889999777888888".Select(c => c - '1')]);
 
-    public static IReadOnlyList<GameType> All { get; } = [Classic, Mini4, Mini6, Diagonal, Jigsaw];
+    /// <summary>Stands for every Killer puzzle. Each real one has its own cages, made by <see cref="WithCages(string)"/>.</summary>
+    public static GameType Killer { get; } = new("killer", "Killer", 3, 3, diagonals: false,
+        [Level.Beginner, Level.Easy, Level.Medium, Level.Hard, Level.Expert]);
+
+    public static IReadOnlyList<GameType> All { get; } = [Classic, Mini4, Mini6, Diagonal, Jigsaw, Killer];
 
     private readonly int[][] _peers;
     private readonly int[][] _housesOfCell;
     private readonly bool[] _sees;
+    private readonly Cage?[] _cageOf;
 
-    private GameType(string id, string name, int boxRows, int boxColumns, bool diagonals, Level[] levels, int[]? regions = null)
+    private GameType(string id, string name, int boxRows, int boxColumns, bool diagonals, Level[] levels, int[]? regions = null, IReadOnlyList<Cage>? cages = null)
     {
         Id = id;
         Name = name;
@@ -45,9 +50,15 @@ public sealed class GameType
         Regions = regions is null ? null : string.Concat(regions.Select(r => (char)('1' + r)));
 
         _sees = new bool[CellCount * CellCount];
-        foreach (var house in Houses)
-            foreach (var a in house.Cells)
-                foreach (var b in house.Cells)
+        Cages = cages ?? [];
+        _cageOf = new Cage?[CellCount];
+        foreach (var cage in Cages)
+            foreach (var cell in cage.Cells)
+                _cageOf[cell] = cage;
+
+        foreach (var group in Houses.Select(h => h.Cells).Concat(Cages.Select(c => c.Cells)))
+            foreach (var a in group)
+                foreach (var b in group)
                     if (a != b)
                         _sees[a * CellCount + b] = true;
 
@@ -73,16 +84,24 @@ public sealed class GameType
     /// <summary>For Jigsaw, one character per cell saying which region it is in, from 1. Otherwise null.</summary>
     public string? Regions { get; }
 
+    /// <summary>For Killer, the cages, which cover the whole grid. Otherwise empty.</summary>
+    public IReadOnlyList<Cage> Cages { get; }
+
+    public Cage? CageOf(int cell) => _cageOf[cell];
+
+    /// <summary>The cages as text, such as "17:0,1 6:2,3,12": each total, then its cells. Null when there are none.</summary>
+    public string? CageText => Cages.Count == 0 ? null : string.Join(' ', Cages.Select(c => $"{c.Sum}:{string.Join(',', c.Cells)}"));
+
     /// <summary>The ability levels this grid can really provide. Small grids cannot need the harder techniques.</summary>
     public IReadOnlyList<Level> Levels { get; }
 
-    /// <summary>The cells that share a group with this one.</summary>
+    /// <summary>The cells that share a group or cage with this one.</summary>
     public ReadOnlySpan<int> PeersOf(int cell) => _peers[cell];
 
     /// <summary>Indexes into <see cref="Houses"/> of the groups containing this cell.</summary>
     public ReadOnlySpan<int> HousesOf(int cell) => _housesOfCell[cell];
 
-    /// <summary>Whether two cells share a group, so cannot hold the same digit.</summary>
+    /// <summary>Whether two cells share a group or cage, so cannot hold the same digit.</summary>
     public bool Sees(int a, int b) => _sees[a * CellCount + b];
 
     public int RowOf(int cell) => cell / Size;
@@ -103,6 +122,35 @@ public sealed class GameType
 
     internal static GameType WithRegions(int[] regions) =>
         new(Jigsaw.Id, Jigsaw.Name, 3, 3, diagonals: false, [.. Jigsaw.Levels], regions);
+
+    /// <summary>Killer with the given cages, written like <see cref="CageText"/>.</summary>
+    public static GameType WithCages(string cages)
+    {
+        ArgumentNullException.ThrowIfNull(cages);
+        var list = new List<Cage>();
+        foreach (var part in cages.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var colon = part.IndexOf(':', StringComparison.Ordinal);
+            if (colon < 0 || !TryRead(part[..colon], out var sum))
+                throw new FormatException($"'{part}' is not a cage.");
+            int[] cells = [.. part[(colon + 1)..].Split(',').Select(c => TryRead(c, out var cell) && cell < 81 ? cell : throw new FormatException($"'{part}' is not a cage.")).Order()];
+            var map = new int[81];
+            foreach (var cell in cells)
+                map[cell] = 1;
+            if (!Generation.RegionMaker.IsConnected(map, 1) || CageSums.Sets(cells.Length, sum).IsEmpty)
+                throw new FormatException($"'{part}' is not joined up, or cannot make its total.");
+            list.Add(new(sum, cells));
+        }
+        if (!list.SelectMany(c => c.Cells).Order().SequenceEqual(Enumerable.Range(0, 81)))
+            throw new FormatException("Killer needs every cell to be in one cage.");
+        return WithCages(list);
+
+        static bool TryRead(string text, out int number) =>
+            int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out number);
+    }
+
+    internal static GameType WithCages(IReadOnlyList<Cage> cages) =>
+        new(Killer.Id, Killer.Name, 3, 3, diagonals: false, [.. Killer.Levels], cages: cages);
 
     public static GameType FromId(string id) =>
         All.FirstOrDefault(t => t.Id == id) ?? throw new ArgumentException($"Unknown game type '{id}'.", nameof(id));

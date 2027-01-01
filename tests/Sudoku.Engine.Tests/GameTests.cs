@@ -138,4 +138,31 @@ public class GameTests
         Assert.Null(SavedGame.Read(text.Replace("\"regions\"", "\"other\"", StringComparison.Ordinal)));
         Assert.Null(SavedGame.Read(text.Replace("\"jigsaw\"", "\"classic\"", StringComparison.Ordinal)));
     }
+
+    [Fact]
+    public void A_Killer_game_checks_totals_and_keeps_its_cages()
+    {
+        var puzzle = PuzzleGenerator.Generate(GameType.Killer, Level.Easy, 1);
+        var game = new Game(puzzle);
+        var cage = puzzle.Type.Cages.First(c => c.Cells.Count == 2 && c.Sum is > 4 and < 16);
+        int a = cage.Cells[0], b = cage.Cells[1];
+        game.Enter(a, puzzle.Solution[a]);
+        Assert.False(game.IsConflict(a));
+        game.Enter(b, Enumerable.Range(1, 9).First(d => d != puzzle.Solution[a] && d != puzzle.Solution[b]));
+        Assert.True(game.IsConflict(a));
+        game.Enter(b, puzzle.Solution[b]);
+        Assert.False(game.IsConflict(a));
+
+        game.FillNotes();
+        foreach (var cell in Enumerable.Range(0, 81).Where(c => game.Values[c] == 0))
+            Assert.True(game.HasNote(cell, puzzle.Solution[cell]));
+        foreach (var pair in puzzle.Type.Cages.Where(c => c.Cells.Count == 2 && game.Values[c.Cells[0]] == 0))
+            for (var digit = 1; digit <= 9; digit++)
+                if (pair.Sum - digit is < 1 or > 9)
+                    Assert.False(game.HasNote(pair.Cells[0], digit));
+
+        var text = SavedGame.Write(game);
+        Assert.Equal(puzzle.Type.CageText, SavedGame.Read(text)!.Type.CageText);
+        Assert.Null(SavedGame.Read(text.Replace("\"cages\"", "\"other\"", StringComparison.Ordinal)));
+    }
 }

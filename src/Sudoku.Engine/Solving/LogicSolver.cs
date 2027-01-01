@@ -2,7 +2,8 @@ namespace Sudoku.Engine.Solving;
 
 /// <param name="IsSolved">Whether the allowed techniques finish the puzzle.</param>
 /// <param name="Steps">The moves made, in order.</param>
-public sealed record LogicResult(bool IsSolved, IReadOnlyList<SolvingStep> Steps)
+/// <param name="Values">The grid after those moves.</param>
+public sealed record LogicResult(bool IsSolved, IReadOnlyList<SolvingStep> Steps, IReadOnlyList<int> Values)
 {
     /// <summary>The level of the hardest technique used.</summary>
     public Level Level => Steps.Count == 0 ? Level.Beginner : Steps.Max(s => s.Technique.Level());
@@ -14,15 +15,22 @@ public static class LogicSolver
     private static readonly Func<CandidateGrid, SolvingStep?>[] Finders =
     [
         Singles.LastCell,
+        Cages.LastCell,
         Singles.HiddenInBox,
+        Cages.OneCombination,
         Singles.HiddenInLine,
+        Cages.Combinations,
+        Cages.RuleOf45,
         Singles.Naked,
         Intersections.Pointing,
         Intersections.BoxLine,
+        Cages.NeededDigit,
+        Cages.Arrangements,
         g => Subsets.Naked(g, 2),
         g => Subsets.Hidden(g, 2),
         g => Subsets.Naked(g, 3),
         g => Subsets.Hidden(g, 3),
+        Cages.RuleOf45Wide,
         g => Fish.Find(g, 2),
         Wings.XY,
         Colouring.Simple,
@@ -47,7 +55,7 @@ public static class LogicSolver
             grid.Apply(step);
             steps.Add(step);
         }
-        return new(grid.IsComplete && Grid.IsSolved(type, grid.Values), steps);
+        return new(grid.IsComplete && Grid.IsSolved(type, grid.Values), steps, grid.Values);
     }
 
     /// <summary>
@@ -55,7 +63,9 @@ public static class LogicSolver
     /// </summary>
     public static Level? Rate(GameType type, IReadOnlyList<int> cells)
     {
-        if (!FastSolver.HasUniqueSolution(type, cells))
+        // Each step is a certain deduction, so a puzzle solved this way has one solution. Searching is a quick extra
+        // check for most types, but can take many seconds for Killer, so there it is left to the tests.
+        if (type.Cages.Count == 0 && !FastSolver.HasUniqueSolution(type, cells))
             return null;
         var result = Solve(type, cells);
         return result.IsSolved ? result.Level : null;
