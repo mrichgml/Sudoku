@@ -506,4 +506,45 @@ public sealed class MainWindowTests : IDisposable
         Assert.Empty(new PlayStore(Path.GetDirectoryName(SaveFile)!).Statistics.Summaries());
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void A_digit_key_is_marked_once_all_of_that_digit_is_placed()
+    {
+        var (window, model) = Open(new Game(Puzzle));
+        Assert.False(model.ShowMistakes); // The default for Medium.
+        int[] homes = [.. Enumerable.Range(0, 81).Where(c => Puzzle.Solution[c] == 5 && Puzzle.Givens[c] == 0)];
+        foreach (var cell in homes)
+        {
+            Assert.False(model.Digits[4].IsDone);
+            model.SelectedCell = cell;
+            Press(window, PhysicalKey.Digit5);
+        }
+        Assert.True(model.Digits[4].IsDone);
+        Assert.Equal("5, all placed", model.Digits[4].Label);
+        Assert.DoesNotContain(model.Digits, d => d.IsDone && d.Digit != 5 && model.Game!.Remaining(d.Digit) > 0);
+        Screenshot(window, "digit-done");
+
+        // One too many is a visible clash, so the key goes back.
+        model.SelectedCell = Enumerable.Range(0, 81).First(c => model.Game!.Values[c] == 0);
+        Press(window, PhysicalKey.Digit5);
+        Assert.False(model.Digits[4].IsDone);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_hidden_mistake_is_not_given_away_by_the_digit_key()
+    {
+        // Mini 4x4 with a 1 in each row, column and box, but not where the solution has them.
+        var puzzle = new Puzzle(GameType.Mini4, Level.Beginner, 0, Engine.Grid.Parse(GameType.Mini4, "................"), Engine.Grid.Parse(GameType.Mini4, "1234341221434321"));
+        var game = new Game(puzzle);
+        foreach (var cell in new[] { 1, 7, 8, 14 })
+            game.Enter(cell, 1);
+        var (window, model) = Open();
+        model.Show(game);
+        model.ShowMistakes = false;
+        Assert.True(model.Digits[0].IsDone);
+        model.ShowMistakes = true;
+        Assert.False(model.Digits[0].IsDone);
+        window.Close();
+    }
 }
