@@ -167,8 +167,10 @@ public sealed partial class GameViewModel : ObservableObject
             if (Game is null)
                 return "Sudoku board";
             var place = $"Row {Game.Type.RowOf(SelectedCell) + 1}, column {Game.Type.ColumnOf(SelectedCell) + 1}";
+            if (Game.Type.CageOf(SelectedCell) is { } cage)
+                place += $", in a cage of {cage.Cells.Count} that makes {cage.Sum}";
             if (Game.Values[SelectedCell] is not 0 and var digit)
-                return $"{place}, {digit}{(Game.IsGiven(SelectedCell) ? ", given" : "")}{(Game.IsConflict(SelectedCell) ? ", repeated" : ShowMistakes && Game.IsMistake(SelectedCell) ? ", wrong" : "")}";
+                return $"{place}, {digit}{(Game.IsGiven(SelectedCell) ? ", given" : "")}{(Game.IsConflict(SelectedCell) ? ", breaks a rule" : ShowMistakes && Game.IsMistake(SelectedCell) ? ", wrong" : "")}";
             var notes = Enumerable.Range(1, Game.Type.Size).Where(d => Game.HasNote(SelectedCell, d)).ToArray();
             return notes.Length == 0 ? $"{place}, empty" : $"{place}, notes {string.Join(", ", notes)}";
         }

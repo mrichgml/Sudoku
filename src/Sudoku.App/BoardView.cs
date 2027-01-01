@@ -81,21 +81,19 @@ public sealed class BoardView : Control
             if (Game is not null && !IsHidden)
                 DrawCells(context, Game);
             DrawLines(context, board);
+            if (!IsHidden)
+                DrawCages(context);
         }
         context.DrawRectangle(null, new Pen(Brush("StrongLineBrush"), 2), board, 12, 12);
     }
 
     private void DrawCells(DrawingContext context, Game game)
     {
-        var chosen = game.Values[SelectedCell];
         for (var cell = 0; cell < Type.CellCount; cell++)
         {
             var bounds = CellBounds(cell);
             var digit = game.Values[cell];
-            var fill = cell == SelectedCell ? "SelectedBrush"
-                : chosen != 0 && digit == chosen ? "SameDigitBrush"
-                : Type.Sees(cell, SelectedCell) ? "PeerBrush" : null;
-            if (fill is not null)
+            if (CellFill(game, cell) is { } fill)
                 context.FillRectangle(Brush(fill), bounds);
             foreach (var house in Type.HousesOf(cell))
                 if (Type.Houses[house] is { Kind: HouseKind.Diagonal, Number: var number })
@@ -115,19 +113,26 @@ public sealed class BoardView : Control
             }
             var wrong = game.IsConflict(cell) || (ShowMistakes && game.IsMistake(cell));
             var brush = Brush(wrong ? "ErrorBrush" : game.IsGiven(cell) ? "GivenBrush" : "EnteredBrush");
-            DrawText(context, digit, bounds, CellSize * 0.56, brush, game.IsGiven(cell) ? FontWeight.SemiBold : FontWeight.Normal);
+            DrawText(context, digit.ToString(CultureInfo.InvariantCulture), bounds, CellSize * (Type.Cages.Count == 0 ? 0.56 : 0.5), brush, game.IsGiven(cell) ? FontWeight.SemiBold : FontWeight.Normal);
             if (wrong) // A mark as well as a colour, for players who cannot tell the colours apart.
                 context.FillRectangle(brush, new Rect(bounds.X + CellSize * 0.3, bounds.Bottom - CellSize * 0.14, CellSize * 0.4, Math.Max(2, CellSize * 0.045)));
         }
     }
 
+    private string? CellFill(Game game, int cell) =>
+        cell == SelectedCell ? "SelectedBrush"
+        : game.Values[cell] != 0 && game.Values[cell] == game.Values[SelectedCell] ? "SameDigitBrush"
+        : Type.Sees(cell, SelectedCell) ? "PeerBrush" : null;
+
     private void DrawNotes(DrawingContext context, Game game, int cell, Rect bounds)
     {
-        var inner = bounds.Deflate(CellSize * 0.06);
+        // In a cage, leave room for the outline and the total above.
+        var inner = Type.Cages.Count == 0 ? bounds.Deflate(CellSize * 0.06)
+            : bounds.Deflate(new Thickness(CellSize * 0.12, CellSize * 0.25, CellSize * 0.12, CellSize * 0.1));
         double width = inner.Width / Type.BoxColumns, height = inner.Height / Type.BoxRows;
         for (var digit = 1; digit <= Type.Size; digit++)
             if (game.HasNote(cell, digit))
-                DrawText(context, digit,
+                DrawText(context, digit.ToString(CultureInfo.InvariantCulture),
                     new Rect(inner.X + (digit - 1) % Type.BoxColumns * width, inner.Y + (digit - 1) / Type.BoxColumns * height, width, height),
                     Math.Min(height * 0.82, CellSize * 0.28), Brush("QuietBrush"), FontWeight.Medium);
     }
@@ -154,6 +159,48 @@ public sealed class BoardView : Control
         }
     }
 
+    /// <summary>A dashed outline just inside each Killer cage, with its total in the first cell.</summary>
+    private void DrawCages(DrawingContext context)
+    {
+        var inset = Math.Round(CellSize * 0.07);
+        var pen = new Pen(Brush("QuietBrush"), 1, new DashStyle([3, 2], 0));
+        foreach (var cage in Type.Cages)
+        {
+            foreach (var cell in cage.Cells)
+            {
+                var (row, column) = (Type.RowOf(cell), Type.ColumnOf(cell));
+                bool Has(int rows, int columns) => row + rows >= 0 && row + rows < Type.Size && column + columns >= 0 && column + columns < Type.Size
+                    && Type.CageOf(cell + rows * Type.Size + columns) == cage;
+                // Where an outline meets the next cell it stops at the border, or reaches past it to turn an inner corner.
+                double Reach(bool next, bool diagonal) => !next ? -inset : diagonal ? inset : 0;
+
+                var b = CellBounds(cell);
+                foreach (var side in new[] { -1, 1 })
+                {
+                    if (!Has(side, 0))
+                    {
+                        var y = (side < 0 ? b.Top + inset : b.Bottom - inset) + 0.5;
+                        context.DrawLine(pen, new(b.Left - Reach(Has(0, -1), Has(side, -1)), y), new(b.Right + Reach(Has(0, 1), Has(side, 1)), y));
+                    }
+                    if (!Has(0, side))
+                    {
+                        var x = (side < 0 ? b.Left + inset : b.Right - inset) + 0.5;
+                        context.DrawLine(pen, new(x, b.Top - Reach(Has(-1, 0), Has(-1, side))), new(x, b.Bottom + Reach(Has(1, 0), Has(1, side))));
+                    }
+                }
+            }
+
+            var first = cage.Cells[0];
+            var corner = CellBounds(first).TopLeft;
+            var text = Format(cage.Sum.ToString(CultureInfo.InvariantCulture), Math.Max(9, CellSize * 0.19), Brush("GivenBrush"), FontWeight.SemiBold);
+            var label = new Rect(corner.X + 4, corner.Y + 3, text.Width + 3, text.Height);
+            context.FillRectangle(Brush("SurfaceBrush"), label); // Breaks the outline, so the total stays readable.
+            if (Game is not null && CellFill(Game, first) is { } fill)
+                context.FillRectangle(Brush(fill), label);
+            context.DrawText(text, new(label.X + 1, label.Y));
+        }
+    }
+
     private int BlockOf(int cell)
     {
         foreach (var house in Type.HousesOf(cell))
@@ -162,12 +209,14 @@ public sealed class BoardView : Control
         return -1;
     }
 
-    private void DrawText(DrawingContext context, int digit, Rect bounds, double size, IBrush brush, FontWeight weight)
+    private void DrawText(DrawingContext context, string digits, Rect bounds, double size, IBrush brush, FontWeight weight)
     {
-        var text = new FormattedText(digit.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(TextElementFont, FontStyle.Normal, weight), size, brush);
+        var text = Format(digits, size, brush, weight);
         context.DrawText(text, new(bounds.Center.X - text.Width / 2, bounds.Center.Y - text.Height / 2));
     }
+
+    private FormattedText Format(string text, double size, IBrush brush, FontWeight weight) =>
+        new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(TextElementFont, FontStyle.Normal, weight), size, brush);
 
     private FontFamily TextElementFont => GetValue(Avalonia.Controls.Documents.TextElement.FontFamilyProperty);
 

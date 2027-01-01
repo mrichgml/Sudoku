@@ -333,6 +333,8 @@ public sealed class MainWindowTests : IDisposable
     [InlineData("mini6", Level.Expert)]
     [InlineData("diagonal", Level.Medium)]
     [InlineData("jigsaw", Level.Hard)]
+    [InlineData("killer", Level.Medium)]
+    [InlineData("killer", Level.Beginner)]
     public async Task Every_game_type_can_be_played_to_the_end(string id, Level level)
     {
         var (window, model) = Open();
@@ -342,7 +344,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(id, model.Game!.Type.Id);
         Assert.Equal(level, model.Game.Puzzle.Level);
         Dispatcher.UIThread.RunJobs();
-        Screenshot(window, $"type-{id}");
+        Screenshot(window, $"type-{id}-{level}");
         ClickCell(window, model.Game.Type.CellCount - 1);
         Assert.Equal(model.Game.Type.CellCount - 1, model.SelectedCell);
         Solve(window, model);

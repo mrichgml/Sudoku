@@ -15,7 +15,15 @@ public static class SavedGame
         return JsonSerializer.Serialize(new SavedGameData(
             FormatVersion, game.Type.Id, game.Puzzle.Level, game.Puzzle.Seed, Grid.Format(game.Puzzle.Givens),
             [.. game.Moves.Select(m => m.Select(c => new[] { c.Cell, c.OldValue, c.OldNotes, c.NewValue, c.NewNotes }).ToArray())],
-            game.MovesDone, game.Elapsed.TotalSeconds, game.Hints, game.Daily, game.Type.Regions), SavedGameJson.Default.SavedGameData);
+            game.MovesDone, game.Elapsed.TotalSeconds, game.Hints, game.Daily, game.Type.Regions, game.Type.CageText), SavedGameJson.Default.SavedGameData);
+    }
+
+    /// <summary>The only solution, or null. Logic is used for Killer, where a search can take many seconds.</summary>
+    private static IReadOnlyList<int>? Solve(GameType type, int[] givens)
+    {
+        if (type.Cages.Count == 0)
+            return FastSolver.HasUniqueSolution(type, givens) ? FastSolver.Solve(type, givens) : null;
+        return LogicSolver.Solve(type, givens) is { IsSolved: true } result ? result.Values : null;
     }
 
     /// <summary>Returns null when the text is damaged or comes from a newer version.</summary>
@@ -25,11 +33,12 @@ public static class SavedGame
         {
             if (JsonSerializer.Deserialize(text, SavedGameJson.Default.SavedGameData) is not { Version: FormatVersion } data)
                 return null;
-            var type = data.Regions is null ? GameType.FromId(data.Type) : GameType.WithRegions(data.Regions);
-            if (type.Id != data.Type || (type.Id == GameType.Jigsaw.Id && data.Regions is null))
+            var type = data.Regions is not null ? GameType.WithRegions(data.Regions)
+                : data.Cages is not null ? GameType.WithCages(data.Cages) : GameType.FromId(data.Type);
+            if (type.Id != data.Type || (type.Id == GameType.Jigsaw.Id && data.Regions is null) || (type.Id == GameType.Killer.Id && data.Cages is null))
                 return null;
             var givens = Grid.Parse(type, data.Givens);
-            if (!type.Levels.Contains(data.Level) || !FastSolver.HasUniqueSolution(type, givens)
+            if (!type.Levels.Contains(data.Level) || Solve(type, givens) is not { } solution
                 || data.Done < 0 || data.Done > data.Moves.Length || data.Seconds is not (>= 0 and < 1e9) || data.Hints < 0)
                 return null;
 
@@ -39,7 +48,7 @@ public static class SavedGame
             if (!data.Moves.All(m => m is not null && m.All(c => c is not null && IsValid(c))))
                 return null;
 
-            var puzzle = new Puzzle(type, data.Level, data.Seed, givens, FastSolver.Solve(type, givens)!);
+            var puzzle = new Puzzle(type, data.Level, data.Seed, givens, solution);
             return new(puzzle, data.Moves.Select(m => m.Select(c => new CellChange(c[0], c[1], c[2], c[3], c[4])).ToArray()),
                 data.Done, TimeSpan.FromSeconds(data.Seconds)) { Hints = data.Hints, Daily = data.Daily };
         }
@@ -61,7 +70,8 @@ internal sealed record SavedGameData(
     [property: JsonRequired] double Seconds,
     int Hints = 0,
     DateOnly? Daily = null,
-    string? Regions = null);
+    string? Regions = null,
+    string? Cages = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(SavedGameData))]

@@ -64,6 +64,8 @@ public static class FastSolver
             var used = 0;
             foreach (var house in type.HousesOf(cell))
                 used |= _used[house];
+            if (type.CageOf(cell) is { } cage)
+                used |= CageSums.Left(cage, _values).Used;
             return type.AllDigits & ~used;
         }
 
@@ -89,11 +91,17 @@ public static class FastSolver
             int bestCell = -1, bestMask = 0, bestCount = int.MaxValue;
             Span<int> candidates = stackalloc int[type.CellCount];
             for (var cell = 0; cell < candidates.Length; cell++)
+                if (_values[cell] == 0)
+                    candidates[cell] = Candidates(cell);
+            foreach (var cage in type.Cages)
+                if (!FitCage(cage, candidates))
+                    return;
+
+            for (var cell = 0; cell < candidates.Length; cell++)
             {
                 if (_values[cell] != 0)
                     continue;
-                var mask = Candidates(cell);
-                candidates[cell] = mask;
+                var mask = candidates[cell];
                 var count = BitOperations.PopCount((uint)mask);
                 if (count == 0)
                     return;
@@ -119,6 +127,33 @@ public static class FastSolver
                 Step();
                 Clear(bestCell, bit);
             }
+        }
+
+        /// <summary>Keeps only digits from sets that make the cage's total. Returns false when there is none.</summary>
+        private bool FitCage(Cage cage, Span<int> candidates)
+        {
+            var (count, sum, used) = CageSums.Left(cage, _values);
+            if (count == 0)
+                return sum == 0;
+            var digits = 0;
+            foreach (var set in CageSums.Sets(count, sum))
+            {
+                if ((set & used) != 0)
+                    continue;
+                int seen = 0;
+                var fits = true;
+                foreach (var cell in cage.Cells)
+                    if (_values[cell] == 0)
+                    {
+                        seen |= candidates[cell];
+                        fits &= (candidates[cell] & set) != 0;
+                    }
+                if (fits && (set & ~seen) == 0)
+                    digits |= set;
+            }
+            foreach (var cell in cage.Cells)
+                candidates[cell] &= digits;
+            return digits != 0;
         }
 
         /// <summary>Returns false when some digit has no home left in a group.</summary>

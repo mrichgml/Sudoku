@@ -22,7 +22,7 @@ public static class Grid
     public static string Format(IEnumerable<int> cells) =>
         string.Concat(cells.Select(d => d == 0 ? '.' : (char)('0' + d)));
 
-    /// <summary>Whether no digit repeats within a group. Empty cells are allowed.</summary>
+    /// <summary>Whether no digit repeats within a group, and every full cage makes its total. Empty cells are allowed.</summary>
     public static bool IsConsistent(GameType type, IReadOnlyList<int> cells)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -31,7 +31,7 @@ public static class Grid
             foreach (var peer in type.PeersOf(cell))
                 if (cells[cell] != 0 && cells[cell] == cells[peer])
                     return false;
-        return true;
+        return type.Cages.All(cage => CageSums.Left(cage, cells) is not (0, not 0, _));
     }
 
     /// <summary>Whether the grid is full and breaks no rule.</summary>

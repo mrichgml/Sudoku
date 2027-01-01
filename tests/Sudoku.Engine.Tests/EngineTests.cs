@@ -12,6 +12,7 @@ public class GameTypeTests
     [InlineData("mini6", 18)]
     [InlineData("diagonal", 29)]
     [InlineData("jigsaw", 27)]
+    [InlineData("killer", 27)]
     public void Houses_cover_the_grid_evenly(string id, int houses)
     {
         var type = GameType.FromId(id);
@@ -33,6 +34,30 @@ public class GameTypeTests
             Assert.NotEqual(Enumerable.Range(0, 81).Select(c => (char)('1' + c / 27 * 3 + c % 9 / 3)), p.Type.Regions!);
         });
     }
+
+    [Fact]
+    public void Killer_cages_add_up_and_start_an_empty_grid()
+    {
+        var puzzle = PuzzleGenerator.Generate(GameType.Killer, Level.Medium, 3);
+        Assert.All(puzzle.Givens, d => Assert.Equal(0, d));
+        Assert.Equal(Enumerable.Range(0, 81), puzzle.Type.Cages.SelectMany(c => c.Cells).Order());
+        Assert.All(puzzle.Type.Cages, c => Assert.Equal(c.Sum, c.Cells.Sum(cell => puzzle.Solution[cell])));
+        Assert.Equal(puzzle.Type.CageText, GameType.WithCages(puzzle.Type.CageText!).CageText);
+
+        // Valid as Classic, but the totals no longer match.
+        int[] swapped = [.. puzzle.Solution.Select(d => d switch { 1 => 2, 2 => 1, _ => d })];
+        Assert.True(Grid.IsSolved(GameType.Classic, swapped));
+        Assert.False(Grid.IsSolved(puzzle.Type, swapped));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("45:0,1")]
+    [InlineData("x:0")]
+    [InlineData("5:0,80")]
+    [InlineData("5:0,81")]
+    [InlineData("3:0,1")] // Leaves cells outside every cage.
+    public void Broken_cages_are_refused(string cages) => Assert.Throws<FormatException>(() => GameType.WithCages(cages));
 
     [Fact]
     public void Broken_regions_are_refused()
@@ -172,9 +197,9 @@ public class LogicSolverTests
     {
         var used = new ConcurrentDictionary<Technique, int>();
         Parallel.ForEach(
-            from type in new[] { GameType.Classic, GameType.Diagonal, GameType.Mini6, GameType.Jigsaw }
+            from type in new[] { GameType.Classic, GameType.Diagonal, GameType.Mini6, GameType.Jigsaw, GameType.Killer }
             from level in type.Levels
-            from seed in Enumerable.Range(0, level == Level.Expert ? 200 : 25)
+            from seed in Enumerable.Range(0, type == GameType.Killer ? 5 : level == Level.Expert ? 200 : 25)
             select (type, level, seed),
             item =>
             {
@@ -215,7 +240,7 @@ public class PuzzleGeneratorTests
     public void Puzzles_have_one_solution_the_right_level_and_symmetry(string id, Level level)
     {
         var type = GameType.FromId(id);
-        Parallel.For(0, 20, seed =>
+        Parallel.For(0, type == GameType.Killer ? 5 : 20, seed =>
         {
             var puzzle = PuzzleGenerator.Generate(type, level, (ulong)seed);
             var rules = puzzle.Type;
@@ -234,6 +259,7 @@ public class PuzzleGeneratorTests
     {
         Assert.Equal(1, PuzzleGenerator.Version);
         Assert.Equal("..4..365.....4...11..69...4.2......69.7.6.5.24......1.3...54..96...7.....719..4..", Grid.Format(PuzzleGenerator.Generate(GameType.Classic, Level.Medium, 1).Givens));
+        Assert.Equal("4:0 16:1,10 21:2,3,11,12 11:4,5 14:6,13,14,15 21:7,8,16,17 23:9,18,27,28 18:19,20,21,22 7:23,24 17:25,26,35 8:29,30,31 8:32,41 24:33,34,43,44 14:36,37,45,46 15:38,39 9:40,49 4:42 12:47,48 16:50,51 8:52,53 21:54,55,64,73 11:56,57 10:58,59,67 10:60,61 10:62,71 10:63,72 7:65,66 15:68,69 1:70 10:74,75 14:76,77 7:78,79 9:80", PuzzleGenerator.Generate(GameType.Killer, Level.Easy, 1).Type.CageText);
         Assert.Equal("1...52.......13.6465.23.......46...5", Grid.Format(PuzzleGenerator.Daily(GameType.Mini6, Level.Easy, new DateOnly(2027, 1, 1)).Givens));
     }
 

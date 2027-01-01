@@ -24,7 +24,21 @@ public static class PuzzleGenerator
             cancel.ThrowIfCancellationRequested();
             // Every Jigsaw puzzle gets regions of its own.
             var rules = type.Id == GameType.Jigsaw.Id ? GameType.WithRegions(RegionMaker.Make(random)) : type;
-            if (TryOnce(rules, level, random) is var (givens, solution))
+            if (type.Id == GameType.Killer.Id)
+            {
+                // Killer needs far more work, so make several at once. Keeping the first in order makes the result repeatable.
+                var tries = new (GameType Type, int[] Solution)?[4];
+                var seeds = tries.Select(_ => random.NextUInt64()).ToArray();
+                Parallel.For(0, tries.Length, new ParallelOptions { CancellationToken = cancel }, (i, loop) =>
+                {
+                    tries[i] = TryKiller(level, new StableRandom(seeds[i]), cancel);
+                    if (tries[i] is not null)
+                        loop.Break();
+                });
+                if (tries.FirstOrDefault(t => t is not null) is var (killer, answer))
+                    return new(killer, level, seed, new int[type.CellCount], answer);
+            }
+            else if (TryOnce(rules, level, random) is var (givens, solution))
                 return new(rules, level, seed, givens, solution);
         }
     }
@@ -50,6 +64,14 @@ public static class PuzzleGenerator
         foreach (var c in $"{date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}/{type.Id}/{(int)level}")
             hash = (hash ^ c) * 1099511628211UL;
         return Generate(type, level, hash, cancel);
+    }
+
+    /// <summary>Killer starts with an empty grid: the cage totals take the place of given digits.</summary>
+    private static (GameType Type, int[] Solution)? TryKiller(Level level, StableRandom random, CancellationToken cancel)
+    {
+        var empty = new int[GameType.Killer.CellCount];
+        var solution = FastSolver.Solve(GameType.Classic, empty, random)!;
+        return CageMaker.Make(solution, level, random, cancel) is { } type && LogicSolver.Rate(type, empty) == level ? (type, solution) : null;
     }
 
     private static (int[] Givens, int[] Solution)? TryOnce(GameType type, Level level, StableRandom random)
