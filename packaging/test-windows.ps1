@@ -55,7 +55,9 @@ function InstallOver($installer) {
     $app = WaitFor 'the new copy opens by itself' { RunningApp | Where-Object Id -ne $old }
     Assert (-not (Get-Process -Id $old -ErrorAction SilentlyContinue)) 'the old copy was closed'
     $entries = @(UninstallEntry)
-    Assert ($entries.Count -eq 1 -and $entries[0].DisplayVersion -eq $version) "installed apps lists only version $version"
+    # Windows is told the version without a test suffix such as "-test.9".
+    Assert ($entries.Count -eq 1 -and $entries[0].DisplayVersion -eq ($version -replace '-.*')) "installed apps lists Sudoku once, as $($entries.DisplayVersion)"
+    Assert (Select-String "<version>$version</version>" "$installed\current\sq.version" -SimpleMatch -Quiet) "the installed files are version $version"
     Assert (@(Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'mrichgml.*').Count -eq 1) 'no files from the old version are left'
     WaitFor 'the game in progress is still there' { Button (OpenWindow $app) 'Pause' | Where-Object { $_.Current.IsEnabled } } | Out-Null
 }
