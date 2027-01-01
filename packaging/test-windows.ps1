@@ -36,6 +36,13 @@ function InstallOver($installer) {
     $old = (RunningApp).Id
     $process = Start-Process $installer -PassThru
     $isSetup = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+    Start-Sleep 8 # DEBUG
+    Write-Host "DEBUG setup pid $($process.Id) exited $($process.HasExited)"
+    [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
+        Write-Host "DEBUG window '$($_.Current.Name)' pid $($_.Current.ProcessId) class $($_.Current.ClassName)"
+        if ($_.Current.Name -match 'Sudoku|Setup') { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { Write-Host "DEBUG     $($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)'" } }
+    }
+    Get-ChildItem $env:TEMP, "$env:LOCALAPPDATA" -Filter '*elopack*' -Recurse -Depth 1 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "DEBUG file $($_.FullName)"; if ($_.Extension -eq '.log') { Get-Content $_.FullName -Tail 25 | ForEach-Object { Write-Host "DEBUG log $_" } } }
     $answer = WaitFor "installing $version asks once before replacing" {
         [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $isSetup) |
             ForEach-Object { Button $_ 'Update', 'Downgrade', 'Repair' } | Select-Object -First 1
