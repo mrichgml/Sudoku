@@ -61,6 +61,10 @@ dotnet run -c Release --project tools/Sudoku.Tool -- measure --count 100
 
 `rate` prints every step of the solution with its reason.
 
+When every one of a digit is on the board, its key is filled in and ticked. A digit that visibly breaks a rule does not count.
+
+Only one game is open at a time. A new game replaces the one before it. Starting Sudoku again closes the window that was open and carries on from there.
+
 ## Enter your own puzzle
 
 Choose **New game**, pick Classic, Mini or Diagonal, then **Enter your own puzzle**. Type the digits row by row, with 0 for an empty cell, or paste them as text. Sudoku checks that there is exactly one solution before you start. These games do not count in the statistics.

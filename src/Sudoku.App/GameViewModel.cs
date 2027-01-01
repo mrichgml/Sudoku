@@ -17,9 +17,11 @@ public sealed record TypeChoice(GameType Type, bool IsChosen)
 }
 
 /// <summary>A number button and how many of its digit are left to place.</summary>
-public sealed record DigitKey(int Digit, int Remaining)
+/// <param name="IsDone">Whether all of this digit is on the board, with none that the player can see is wrong.</param>
+public sealed record DigitKey(int Digit, int Remaining, bool IsDone)
 {
-    public string Label => Remaining == 0 ? $"{Digit}, all placed" : $"{Digit}, {Remaining} left";
+    public string Count => IsDone ? "✓" : $"{Remaining}";
+    public string Label => IsDone ? $"{Digit}, all placed" : $"{Digit}, {Remaining} left";
 }
 
 public sealed partial class GameViewModel : ObservableObject
@@ -169,6 +171,7 @@ public sealed partial class GameViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowMistakes));
         OnPropertyChanged(nameof(FillNotes));
         OnPropertyChanged(nameof(AllowHints));
+        ShowDigits();
         OnPropertyChanged(nameof(CellDescription));
         RunClock();
         return true;
@@ -465,7 +468,7 @@ public sealed partial class GameViewModel : ObservableObject
         SaveFailed = !_store.Save(Game);
     }
 
-    private void Show(Game game)
+    internal void Show(Game game)
     {
         _watch.Reset();
         _elapsedBefore = game.Elapsed;
@@ -497,10 +500,22 @@ public sealed partial class GameViewModel : ObservableObject
     private void Refresh()
     {
         IsSolved = Game!.IsSolved;
-        Digits = [.. Enumerable.Range(1, Game.Type.Size).Select(d => new DigitKey(d, Game.Remaining(d)))];
+        ShowDigits();
         Revision++;
         OnPropertyChanged(nameof(CellDescription));
         RunClock();
+    }
+
+    /// <summary>
+    /// A digit is not done while one of its cells is marked as wrong. A mistake that is not marked does not
+    /// hold it back, because that would give the mistake away.
+    /// </summary>
+    private void ShowDigits()
+    {
+        var game = Game!;
+        bool IsMarked(int cell) => game.IsConflict(cell) || (ShowMistakes && game.IsMistake(cell));
+        Digits = [.. Enumerable.Range(1, game.Type.Size).Select(d => new DigitKey(d, game.Remaining(d), !IsEntering && game.Remaining(d) == 0
+            && !Enumerable.Range(0, game.Type.CellCount).Any(c => game.Values[c] == d && IsMarked(c))))];
     }
 
     private void RunClock()

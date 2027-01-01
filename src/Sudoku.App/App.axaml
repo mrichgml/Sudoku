@@ -50,6 +50,10 @@
       <Setter Property="Foreground" Value="{DynamicResource QuietBrush}" />
     </Style>
 
+    <Style Selector="Button.digit.accent TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+
     <!-- Text straight on the page, not on a white or dark panel. -->
     <Style Selector="TextBlock.page">
       <Setter Property="Foreground" Value="{DynamicResource PageInkBrush}" />

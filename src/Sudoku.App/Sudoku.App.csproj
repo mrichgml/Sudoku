@@ -15,4 +15,7 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
     <ProjectReference Include="../Sudoku.Engine/Sudoku.Engine.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sudoku.App.Tests" />
+  </ItemGroup>
 </Project>
