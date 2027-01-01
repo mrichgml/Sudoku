@@ -1,16 +1,34 @@
 # Sudoku
 
-A desktop Sudoku game for Windows, Linux and, later, Mac. The puzzle engine is done; the app itself comes next.
+A desktop Sudoku game for Windows, Linux and, later, Mac. You can play Classic at five levels. Mini and Diagonal boards, colour themes and hints come next.
+
+## Play
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```
+dotnet run -c Release --project src/Sudoku.App
+```
+
+| Key | Action |
+| --- | --- |
+| Arrows | Move around the board |
+| 1 to 9 | Enter a digit, or clear it if it is already there |
+| N | Switch notes on or off |
+| Delete, Backspace or 0 | Erase |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| P | Pause |
+
+The game saves after every move, in `%LOCALAPPDATA%\Sudoku` on Windows and `~/.local/share/Sudoku` on Linux.
 
 ## What is here
 
-- `src/Sudoku.Engine`: game types, solvers, level rating, hints and the puzzle generator. It has no interface code.
+- `src/Sudoku.App`: the game window, built with Avalonia.
+- `src/Sudoku.Engine`: game types, solvers, level rating, hints, the puzzle generator, and the state of a game in play. It has no interface code.
 - `tools/Sudoku.Tool`: a command-line tool that makes, rates and measures puzzles.
-- `tests/Sudoku.Engine.Tests`: automated tests.
+- `tests`: automated tests for the engine and the window. Set `SUDOKU_SCREENSHOTS` to a folder to save pictures of the window.
 
-## Try it
-
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+## Test and explore
 
 ```
 dotnet test
