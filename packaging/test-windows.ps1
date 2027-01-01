@@ -4,6 +4,10 @@
 param([Parameter(Mandatory)] [string] $Setup, [string] $Previous, [string] $Screenshot)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -Namespace Win32 -Name Mouse -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+'@
 
 $installed = "$env:LOCALAPPDATA\mrichgml.Sudoku"
 $save = "$env:LOCALAPPDATA\Sudoku\game.json"
@@ -36,19 +40,17 @@ function InstallOver($installer) {
     $old = (RunningApp).Id
     $process = Start-Process $installer -PassThru
     $isSetup = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
-    Start-Sleep 8 # DEBUG
-    Write-Host "DEBUG setup pid $($process.Id) exited $($process.HasExited)"
-    [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
-        Write-Host "DEBUG window '$($_.Current.Name)' pid $($_.Current.ProcessId) class $($_.Current.ClassName)"
-        if ($_.Current.Name -match 'Sudoku|Setup') { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { Write-Host "DEBUG     $($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)'" } }
-    }
-    Get-ChildItem $env:TEMP, "$env:LOCALAPPDATA" -Filter '*elopack*' -Recurse -Depth 1 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "DEBUG file $($_.FullName)"; if ($_.Extension -eq '.log') { Get-Content $_.FullName -Tail 25 | ForEach-Object { Write-Host "DEBUG log $_" } } }
-    $answer = WaitFor "installing $version asks once before replacing" {
+    $answer = WaitFor "installing $version asks before replacing" {
         [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $isSetup) |
-            ForEach-Object { Button $_ 'Update', 'Downgrade', 'Repair' } | Select-Object -First 1
+            ForEach-Object { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) } |
+            Where-Object { $_.Current.Name -in 'Update', 'Downgrade', 'Repair' } | Select-Object -First 1
     }
     Write-Host "    it offers: $($answer.Current.Name)"
-    Press $answer
+    # The installer draws its own buttons, which only a real click can press.
+    $at = $answer.Current.BoundingRectangle
+    [Win32.Mouse]::SetCursorPos($at.X + $at.Width / 2, $at.Y + $at.Height / 2) | Out-Null
+    [Win32.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    [Win32.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Assert ($process.WaitForExit(120000) -and $process.ExitCode -eq 0) 'the installer finishes without errors'
     $app = WaitFor 'the new copy opens by itself' { RunningApp | Where-Object Id -ne $old }
     Assert (-not (Get-Process -Id $old -ErrorAction SilentlyContinue)) 'the old copy was closed'
