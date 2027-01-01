@@ -9,22 +9,7 @@ public sealed class GameStore(string file)
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Sudoku", "game.json");
 
     /// <summary>Returns null when there is no saved game, or it cannot be read.</summary>
-    public Game? Load()
-    {
-        try
-        {
-            if (!File.Exists(file))
-                return null;
-            var game = SavedGame.Read(File.ReadAllText(file));
-            if (game is null)
-                File.Copy(file, file + ".unreadable", overwrite: true); // The next save would replace it.
-            return game;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    public Game? Load() => SafeFile.Read(file, SavedGame.Read);
 
     /// <summary>Returns whether the game was saved.</summary>
     public bool Save(Game game) => SafeFile.Write(file, SavedGame.Write(game));

@@ -98,24 +98,24 @@ public sealed class ThemeManager
 
     private void Load()
     {
+        if (SafeFile.Read(_file, Parse) is not { } data)
+            return;
+        foreach (var theme in data.Themes.Select(t => t?.ToTheme()).OfType<Theme>())
+            if (All.All(t => t.Id != theme.Id))
+                _own.Add(theme);
+        _chosen = All.Any(t => t.Id == data.Theme) ? data.Theme : null;
+        Animations = data.Animations;
+    }
+
+    private static SettingsData? Parse(string text)
+    {
         try
         {
-            if (!File.Exists(_file))
-                return;
-            var data = JsonSerializer.Deserialize(File.ReadAllText(_file), ThemeJson.Default.SettingsData);
-            if (data is not { Version: FormatVersion })
-                return;
-            foreach (var theme in data.Themes.Select(t => t?.ToTheme()).OfType<Theme>())
-                if (All.All(t => t.Id != theme.Id))
-                    _own.Add(theme);
-            _chosen = All.Any(t => t.Id == data.Theme) ? data.Theme : null;
-            Animations = data.Animations;
+            return JsonSerializer.Deserialize(text, ThemeJson.Default.SettingsData) is { Version: FormatVersion } data ? data : null;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
         {
-            // Keep a copy, because the next change would replace the file.
-            try { File.Copy(_file, _file + ".unreadable", overwrite: true); }
-            catch (Exception again) when (again is IOException or UnauthorizedAccessException) { }
+            return null;
         }
     }
 

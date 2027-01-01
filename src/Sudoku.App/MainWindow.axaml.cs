@@ -58,6 +58,10 @@ public sealed partial class MainWindow : Window
             case Key.Escape when model.IsChoosing: model.CancelNewCommand.Execute(null); return true;
             case Key.Escape when model is { IsShowingThemes: true, Themes.IsEditing: true }: model.Themes.CancelEditCommand.Execute(null); return true;
             case Key.Escape when model.IsShowingThemes: model.CloseThemes(); return true;
+            case Key.Escape when model.IsShowingStatistics: model.CloseStatisticsCommand.Execute(null); return true;
+            case Key.Escape when model.Hint is not null: model.CloseHintCommand.Execute(null); return true;
+            case Key.H when model.Hint is not null: model.HintNextCommand.Execute(null); return true;
+            case Key.H when model.GiveHintCommand.CanExecute(null): model.GiveHintCommand.Execute(null); return true;
             case Key.N when model.IsPlaying: model.NotesMode = !model.NotesMode; return true;
             case Key.P when model.TogglePauseCommand.CanExecute(null): model.TogglePauseCommand.Execute(null); return true;
             case Key.Back or Key.Delete or Key.D0 or Key.NumPad0 when model.EraseCommand.CanExecute(null):

@@ -18,7 +18,11 @@ public sealed class BoardView : Control
     public static readonly StyledProperty<int> SelectedCellProperty =
         AvaloniaProperty.Register<BoardView, int>(nameof(SelectedCell), defaultBindingMode: BindingMode.TwoWay);
 
-    static BoardView() => AffectsRender<BoardView>(GameProperty, RevisionProperty, IsHiddenProperty, SelectedCellProperty);
+    public static readonly StyledProperty<bool> ShowMistakesProperty = AvaloniaProperty.Register<BoardView, bool>(nameof(ShowMistakes));
+    public static readonly StyledProperty<HintView?> HintProperty = AvaloniaProperty.Register<BoardView, HintView?>(nameof(Hint));
+
+    static BoardView() => AffectsRender<BoardView>(
+        GameProperty, RevisionProperty, IsHiddenProperty, SelectedCellProperty, ShowMistakesProperty, HintProperty);
 
     public BoardView()
     {
@@ -34,6 +38,12 @@ public sealed class BoardView : Control
     public bool IsHidden { get => GetValue(IsHiddenProperty); set => SetValue(IsHiddenProperty, value); }
 
     public int SelectedCell { get => GetValue(SelectedCellProperty); set => SetValue(SelectedCellProperty, value); }
+
+    /// <summary>Marks digits that are not in the solution, not only repeated ones.</summary>
+    public bool ShowMistakes { get => GetValue(ShowMistakesProperty); set => SetValue(ShowMistakesProperty, value); }
+
+    /// <summary>The hint whose cells are outlined, if any.</summary>
+    public HintView? Hint { get => GetValue(HintProperty); set => SetValue(HintProperty, value); }
 
     private GameType Type => Game?.Type ?? GameType.Classic;
 
@@ -87,15 +97,23 @@ public sealed class BoardView : Control
                 : Type.Sees(cell, SelectedCell) ? "PeerBrush" : null;
             if (fill is not null)
                 context.FillRectangle(Brush(fill), bounds);
+            foreach (var house in Type.HousesOf(cell))
+                if (Type.Houses[house] is { Kind: HouseKind.Diagonal, Number: var number })
+                    context.DrawLine(new Pen(Brush("LineBrush"), Math.Max(2, CellSize * 0.05)),
+                        number == 1 ? bounds.TopLeft : bounds.TopRight, number == 1 ? bounds.BottomRight : bounds.BottomLeft);
             if (cell == SelectedCell)
                 context.DrawRectangle(new Pen(Brush("AccentBrush"), 2), bounds.Deflate(2));
+            if (Hint?.Cells.Contains(cell) == true)
+                context.DrawRectangle(null, new Pen(Brush("AccentBrush"), 3), bounds.Deflate(4), 6, 6);
+            else if (Hint?.RuledOut.Contains(cell) == true)
+                context.DrawRectangle(null, new Pen(Brush("AccentBrush"), 2, DashStyle.Dash), bounds.Deflate(4), 6, 6);
 
             if (digit == 0)
             {
                 DrawNotes(context, game, cell, bounds);
                 continue;
             }
-            var wrong = game.IsConflict(cell);
+            var wrong = game.IsConflict(cell) || (ShowMistakes && game.IsMistake(cell));
             var brush = Brush(wrong ? "ErrorBrush" : game.IsGiven(cell) ? "GivenBrush" : "EnteredBrush");
             DrawText(context, digit, bounds, CellSize * 0.56, brush, game.IsGiven(cell) ? FontWeight.SemiBold : FontWeight.Normal);
             if (wrong) // A mark as well as a colour, for players who cannot tell the colours apart.
