@@ -1,0 +1,77 @@
+using Sudoku.Engine.Solving;
+
+namespace Sudoku.Engine.Generation;
+
+/// <summary>Creates puzzles of a chosen level, each with exactly one solution.</summary>
+public static class PuzzleGenerator
+{
+    /// <summary>
+    /// Raise this when a change makes a seed produce a different puzzle, because daily puzzles
+    /// will then differ between people running different versions.
+    /// </summary>
+    public const int Version = 1;
+
+    /// <summary>The same type, level and seed always give the same puzzle.</summary>
+    public static Puzzle Generate(GameType type, Level level, ulong seed, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        if (!type.Levels.Contains(level))
+            throw new ArgumentException($"{type.Name} has no {level} puzzles.", nameof(level));
+
+        var random = new StableRandom(seed);
+        while (true)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (TryOnce(type, level, random) is var (givens, solution))
+                return new(type, level, seed, givens, solution);
+        }
+    }
+
+    /// <summary>The puzzle everyone gets on a date. It is worked out from the date, so needs no server.</summary>
+    public static Puzzle Daily(GameType type, Level level, DateOnly date, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        // FNV-1a, because string.GetHashCode changes on every run.
+        var hash = 14695981039346656037UL;
+        foreach (var c in $"{date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}/{type.Id}/{(int)level}")
+            hash = (hash ^ c) * 1099511628211UL;
+        return Generate(type, level, hash, cancel);
+    }
+
+    private static (int[] Givens, int[] Solution)? TryOnce(GameType type, Level level, StableRandom random)
+    {
+        var solution = FastSolver.Solve(type, new int[type.CellCount], random)!;
+        int[] givens = [.. solution];
+        var left = type.CellCount;
+        var fewest = FewestGivens(type, level);
+
+        // Visit each cell with its partner half a turn away, so the givens form a symmetrical pattern.
+        var order = Enumerable.Range(0, (type.CellCount + 1) / 2).ToArray();
+        random.Shuffle(order);
+        foreach (var cell in order)
+        {
+            var partner = type.CellCount - 1 - cell;
+            var removed = cell == partner ? 1 : 2;
+            if (left - removed < fewest)
+                continue;
+            givens[cell] = givens[partner] = 0;
+            // Staying solvable at this level keeps harder techniques out as digits are removed.
+            if (FastSolver.HasUniqueSolution(type, givens) && LogicSolver.Solve(type, givens, level).IsSolved)
+            {
+                left -= removed;
+                continue;
+            }
+            givens[cell] = solution[cell];
+            givens[partner] = solution[partner];
+        }
+        return LogicSolver.Rate(type, givens) == level ? (givens, solution) : null;
+    }
+
+    /// <summary>The easiest levels keep extra digits, so there is always somewhere to start.</summary>
+    private static int FewestGivens(GameType type, Level level) => level switch
+    {
+        Level.Beginner => type.CellCount * 45 / 100,
+        Level.Easy => type.CellCount * 38 / 100,
+        _ => 0,
+    };
+}
