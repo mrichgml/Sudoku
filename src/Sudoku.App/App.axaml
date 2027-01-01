@@ -1,50 +1,15 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Sudoku.App.App"
-             RequestedThemeVariant="Default">
-  <Application.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.ThemeDictionaries>
-        <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="PageBrush" Color="#F3F4F8" />
-          <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="InkBrush" Color="#1B2033" />
-          <SolidColorBrush x:Key="QuietBrush" Color="#5B627A" />
-          <SolidColorBrush x:Key="LineBrush" Color="#D5D8E3" />
-          <SolidColorBrush x:Key="StrongLineBrush" Color="#6B728C" />
-          <SolidColorBrush x:Key="AccentBrush" Color="#4653C9" />
-          <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="PeerBrush" Color="#F0F1FA" />
-          <SolidColorBrush x:Key="SameDigitBrush" Color="#D6DAF7" />
-          <SolidColorBrush x:Key="SelectedBrush" Color="#C3C9F5" />
-          <SolidColorBrush x:Key="ErrorBrush" Color="#B3261E" />
-          <SolidColorBrush x:Key="HoverBrush" Color="#E7E9F6" />
-        </ResourceDictionary>
-        <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="PageBrush" Color="#12141C" />
-          <SolidColorBrush x:Key="SurfaceBrush" Color="#1C1F2B" />
-          <SolidColorBrush x:Key="InkBrush" Color="#ECEEF6" />
-          <SolidColorBrush x:Key="QuietBrush" Color="#A4ABC2" />
-          <SolidColorBrush x:Key="LineBrush" Color="#343948" />
-          <SolidColorBrush x:Key="StrongLineBrush" Color="#7F87A0" />
-          <SolidColorBrush x:Key="AccentBrush" Color="#A3ADFF" />
-          <SolidColorBrush x:Key="OnAccentBrush" Color="#12141C" />
-          <SolidColorBrush x:Key="PeerBrush" Color="#242837" />
-          <SolidColorBrush x:Key="SameDigitBrush" Color="#343B66" />
-          <SolidColorBrush x:Key="SelectedBrush" Color="#414A85" />
-          <SolidColorBrush x:Key="ErrorBrush" Color="#FF9E96" />
-          <SolidColorBrush x:Key="HoverBrush" Color="#2A2F40" />
-        </ResourceDictionary>
-      </ResourceDictionary.ThemeDictionaries>
-    </ResourceDictionary>
-  </Application.Resources>
-
+             Name="Sudoku">
+  <!-- Themes/ThemeManager.cs adds the brushes used below. -->
   <Application.Styles>
     <FluentTheme />
+    <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
 
     <Style Selector="Window">
       <Setter Property="Background" Value="{DynamicResource PageBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource PageInkBrush}" />
     </Style>
 
     <Style Selector="Button, ToggleButton">
@@ -55,9 +20,12 @@
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ButtonEdgeBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ButtonEdgeBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
     <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
@@ -70,9 +38,43 @@
       <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
     </Style>
 
+    <Style Selector="Button.choice.chosen /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <Style Selector="Border.card > StackPanel > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
     <Style Selector="TextBlock.quiet">
       <Setter Property="Foreground" Value="{DynamicResource QuietBrush}" />
     </Style>
+
+    <!-- Text straight on the page, not on a white or dark panel. -->
+    <Style Selector="TextBlock.page">
+      <Setter Property="Foreground" Value="{DynamicResource PageInkBrush}" />
+    </Style>
+    <Style Selector="TextBlock.page.quiet">
+      <Setter Property="Foreground" Value="{DynamicResource PageQuietBrush}" />
+    </Style>
+
+    <!-- Short fades, which the player can turn off. -->
+    <Style Selector="Window.animated Panel.cover[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:0.16" Easing="CubicEaseOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Window.animated Button /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+
     <Style Selector="Border.card">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="CornerRadius" Value="18" />

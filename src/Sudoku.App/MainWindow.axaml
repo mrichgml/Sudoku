@@ -2,6 +2,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:Sudoku.App"
         xmlns:engine="using:Sudoku.Engine"
+        xmlns:t="using:Sudoku.App.Themes"
+        Classes.animated="{Binding Themes.Animations}"
         x:Class="Sudoku.App.MainWindow"
         x:DataType="app:GameViewModel"
         Title="Sudoku"
@@ -13,14 +15,14 @@
         <app:BoardView x:Name="Board" Focusable="True" FocusAdorner="{x:Null}"
                        Game="{Binding Game}" Revision="{Binding Revision}" IsHidden="{Binding IsBoardHidden}"
                        SelectedCell="{Binding SelectedCell}" AutomationProperties.Name="{Binding CellDescription}" />
-        <TextBlock Text="Paused" FontSize="28" FontWeight="SemiBold" IsVisible="{Binding IsPaused}"
+        <TextBlock Text="Paused" FontSize="28" FontWeight="SemiBold" IsVisible="{Binding IsPaused}" Foreground="{DynamicResource InkBrush}"
                    HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
       </Panel>
 
       <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Center">
         <StackPanel Spacing="2" Margin="4,0,0,8">
-          <TextBlock Classes="quiet" Text="{Binding Title}" FontSize="15" />
-          <TextBlock Text="{Binding TimeText}" FontSize="36" FontWeight="SemiBold" FontFeatures="tnum" />
+          <TextBlock Classes="page quiet" Text="{Binding Title}" FontSize="15" />
+          <TextBlock Classes="page" Text="{Binding TimeText}" FontSize="36" FontWeight="SemiBold" FontFeatures="tnum" />
         </StackPanel>
 
         <ItemsControl ItemsSource="{Binding Digits}">
@@ -55,13 +57,14 @@
           <Button Content="{Binding PauseLabel}" Command="{Binding TogglePauseCommand}" ToolTip.Tip="P" />
           <Button Grid.Column="1" Content="New game" Command="{Binding ChooseNewCommand}" />
         </Grid>
+        <Button Content="Themes" Command="{Binding ShowThemesCommand}" />
 
         <TextBlock Text="This game could not be saved. Check the free space on your disk." TextWrapping="Wrap"
-                   Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding SaveFailed}" />
+                   Foreground="{DynamicResource PageErrorBrush}" IsVisible="{Binding SaveFailed}" />
       </StackPanel>
     </Grid>
 
-    <Panel IsVisible="{Binding IsSolved}">
+    <Panel Classes="cover" IsVisible="{Binding IsSolved}">
       <Border Background="{DynamicResource PageBrush}" Opacity="0.7" />
       <Border Classes="card">
         <StackPanel Spacing="16">
@@ -76,7 +79,7 @@
       </Border>
     </Panel>
 
-    <Panel IsVisible="{Binding IsChoosing}">
+    <Panel Classes="cover" IsVisible="{Binding IsChoosing}">
       <Border Background="{DynamicResource PageBrush}" Opacity="0.85" />
       <Border Classes="card">
         <StackPanel Spacing="10">
@@ -85,7 +88,7 @@
           <ItemsControl ItemsSource="{Binding Levels}" Margin="0,8,0,0" IsEnabled="{Binding !IsGenerating}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="engine:Level">
-                <Button Content="{Binding}" Margin="0,0,0,8" Background="{DynamicResource PageBrush}"
+                <Button Content="{Binding}" Margin="0,0,0,8" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource PageInkBrush}"
                         Command="{Binding $parent[Window].((app:GameViewModel)DataContext).StartCommand}"
                         CommandParameter="{Binding}" />
               </DataTemplate>
@@ -94,6 +97,10 @@
           <Button Content="Cancel" Command="{Binding CancelNewCommand}" IsVisible="{Binding CanCancel}" />
         </StackPanel>
       </Border>
+    </Panel>
+
+    <Panel Classes="cover" IsVisible="{Binding IsShowingThemes}">
+      <t:ThemesView x:Name="Themes" DataContext="{Binding Themes}" />
     </Panel>
   </Panel>
 </Window>

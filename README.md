@@ -1,6 +1,6 @@
 # Sudoku
 
-A desktop Sudoku game for Windows, Linux and, later, Mac. You can play Classic at five levels. Mini and Diagonal boards, colour themes and hints come next.
+A desktop Sudoku game for Windows, Linux and, later, Mac. You can play Classic at five levels. Mini and Diagonal boards and hints come next.
 
 ## Install
 
@@ -29,6 +29,12 @@ dotnet run -c Release --project src/Sudoku.App
 | P | Pause |
 
 The game saves after every move, in `%LOCALAPPDATA%\Sudoku` on Windows and `~/.local/share/Sudoku` on Linux.
+
+## Themes
+
+Choose **Themes** to pick one of six built-in themes, or copy one and change its five colours. The app works out the other shades, and warns you when digits or the selected cell would be hard to see. You can save a theme to a `.sudokutheme` file and open it on another computer.
+
+To change how shades are worked out, edit `src/Sudoku.App/Themes/Palette.cs`.
 
 ## What is here
 

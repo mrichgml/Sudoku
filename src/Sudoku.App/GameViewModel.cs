@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sudoku.App.Themes;
 using Sudoku.Engine;
 using Sudoku.Engine.Generation;
 using Sudoku.Engine.Play;
@@ -21,8 +22,9 @@ public sealed partial class GameViewModel : ObservableObject
     private readonly Stopwatch _watch = new();
     private TimeSpan _elapsedBefore;
 
-    public GameViewModel(GameStore store)
+    public GameViewModel(GameStore store, ThemeManager themes)
     {
+        Themes = new(themes);
         _store = store;
         _tick.Tick += (_, _) => UpdateTime();
         _tick.Start();
@@ -31,6 +33,8 @@ public sealed partial class GameViewModel : ObservableObject
         else
             IsChoosing = true;
     }
+
+    public ThemesViewModel Themes { get; }
 
     public IReadOnlyList<Level> Levels => GameType.Classic.Levels;
 
@@ -62,6 +66,10 @@ public sealed partial class GameViewModel : ObservableObject
     public partial bool IsSolved { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPlaying), nameof(IsCovered))]
+    public partial bool IsShowingThemes { get; private set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCancel))]
     public partial bool IsGenerating { get; private set; }
 
@@ -75,12 +83,12 @@ public sealed partial class GameViewModel : ObservableObject
     public partial IReadOnlyList<DigitKey> Digits { get; private set; } = [];
 
     public string Title => Game is null ? "Sudoku" : $"{Game.Type.Name} · {Game.Puzzle.Level}";
-    public bool IsPlaying => Game is not null && !IsPaused && !IsChoosing && !IsSolved;
+    public bool IsPlaying => Game is not null && !IsPaused && !IsCovered;
     public bool IsBoardHidden => IsPaused || IsChoosing;
     public bool CanCancel => Game is not null && !IsGenerating;
 
     /// <summary>Whether a card is in front of the board and buttons.</summary>
-    public bool IsCovered => IsChoosing || IsSolved;
+    public bool IsCovered => IsChoosing || IsSolved || IsShowingThemes;
     public string ChooseText => Game is null || IsSolved ? "Choose a level." : "Choose a level. This replaces your current game.";
     public string PauseLabel => IsPaused ? "Resume" : "Pause";
 
@@ -127,7 +135,7 @@ public sealed partial class GameViewModel : ObservableObject
         Save();
     }
 
-    private bool CanTogglePause => Game is not null && !IsSolved && !IsChoosing;
+    private bool CanTogglePause => Game is not null && !IsCovered;
 
     /// <summary>Stops the clock when the player cannot see the board.</summary>
     public void Pause()
@@ -140,6 +148,19 @@ public sealed partial class GameViewModel : ObservableObject
     private void ChooseNew()
     {
         IsChoosing = true;
+        RunClock();
+    }
+
+    [RelayCommand]
+    private void ShowThemes()
+    {
+        IsShowingThemes = true;
+        RunClock();
+    }
+
+    public void CloseThemes()
+    {
+        IsShowingThemes = false;
         RunClock();
     }
 

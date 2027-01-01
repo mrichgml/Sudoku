@@ -3,11 +3,12 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Sudoku.App.Tests;
+using Sudoku.App.Themes;
 using Sudoku.Engine;
 using Sudoku.Engine.Generation;
 using Sudoku.Engine.Play;
@@ -30,6 +31,8 @@ public sealed class MainWindowTests : IDisposable
 
     private string SaveFile => Path.Combine(_folder, "nested", "game.json");
 
+    private string SettingsFile => Path.Combine(_folder, "nested", "settings.json");
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     private (MainWindow Window, GameViewModel Model) Open(Game? saved = null)
@@ -37,7 +40,10 @@ public sealed class MainWindowTests : IDisposable
         var store = new GameStore(SaveFile);
         if (saved is not null)
             Assert.True(store.Save(saved));
-        var model = new GameViewModel(store);
+        var themes = new ThemeManager(Application.Current!, SettingsFile);
+        if (themes.Animations)
+            themes.SetAnimations(false); // Pictures must not catch a fade half way.
+        var model = new GameViewModel(store, themes);
         var window = new MainWindow { DataContext = model };
         window.Show();
         return (window, model);
@@ -207,32 +213,92 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal("damaged", File.ReadAllText(SaveFile + ".unreadable"));
     }
 
-    [AvaloniaTheory]
-    [InlineData("light", 980, 720)]
-    [InlineData("dark", 980, 720)]
-    [InlineData("light", 720, 600)]
-    public void Board_is_drawn_in_each_theme(string theme, int width, int height)
+    public static TheoryData<string, int, int> ThemesAndSizes()
     {
-        var game = new Game(Puzzle);
-        var empty = Enumerable.Range(0, 81).Where(c => Puzzle.Givens[c] == 0).ToArray();
-        foreach (var cell in empty.Take(9))
-            game.Enter(cell, Puzzle.Solution[cell]);
-        foreach (var cell in empty.Skip(12).Take(14))
-            foreach (var digit in new[] { Puzzle.Solution[cell], cell % 9 + 1 }.Distinct())
-                game.ToggleNote(cell, digit);
-        var clash = empty[10];
-        game.Enter(clash, Puzzle.Givens[Puzzle.Type.PeersOf(clash).ToArray().First(c => Puzzle.Givens[c] != 0)]);
+        var data = new TheoryData<string, int, int> { { "light", 720, 600 } };
+        foreach (var theme in Theme.BuiltIn)
+            data.Add(theme.Id, 980, 720);
+        return data;
+    }
 
-        var (window, model) = Open(game);
-        Application.Current!.RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+    [AvaloniaTheory]
+    [MemberData(nameof(ThemesAndSizes))]
+    public void Window_is_drawn_in_each_theme(string theme, int width, int height)
+    {
+        var sample = new ThemesViewModel(new ThemeManager(Application.Current!, SettingsFile)).Sample;
+        var (window, model) = Open(sample);
+        model.Themes.ChooseCommand.Execute(model.Themes.Choices.Single(c => c.Theme?.Id == theme));
         window.Width = width;
         window.Height = height;
-        model.SelectedCell = empty[4];
+        model.SelectedCell = 8;
         Dispatcher.UIThread.RunJobs();
         Screenshot(window, $"board-{theme}-{width}");
-        var side = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content is "New game" && b.IsEffectivelyVisible);
-        Assert.True(side.TranslatePoint(new Point(0, side.Bounds.Height), window)!.Value.Y <= height, "The last button must fit in the window.");
+        var last = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content is "Themes");
+        Assert.True(last.TranslatePoint(new Point(0, last.Bounds.Height), window)!.Value.Y <= height, "The last button must fit in the window.");
         window.Close();
-        Application.Current.RequestedThemeVariant = ThemeVariant.Default;
+    }
+
+    [AvaloniaFact]
+    public void Editing_a_theme_checks_it_and_keeps_it()
+    {
+        var (window, model) = Open(new Game(Puzzle));
+        ClickButton(window, b => b.Content is "Themes");
+        Assert.False(model.IsPlaying);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "themes");
+        ClickButton(window, b => b.Content is "Copy and edit");
+
+        var themes = model.Themes;
+        Assert.True(themes.IsEditing);
+        Assert.Equal("Save", themes.SaveLabel);
+        themes.Name = "Mine";
+        themes.Fields.Single(f => f.Colour == ThemeColour.Entered).Value = Color.Parse("#9FC5FF");
+        Assert.Equal("Save anyway", themes.SaveLabel);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "editor");
+
+        ClickButton(window, b => b.DataContext is ReadabilityProblem);
+        Assert.Empty(themes.Problems);
+        ClickButton(window, b => b.Content is "Save");
+        Assert.False(themes.IsEditing);
+        Assert.Equal("Mine", themes.Current.Name);
+        Press(window, PhysicalKey.Escape);
+        Assert.True(model.IsPlaying);
+        window.Close();
+
+        // It is still there after a restart, and the app is wearing it.
+        var again = Open().Model.Themes;
+        Assert.Equal("Mine", again.Current.Name);
+        Assert.Equal(again.Current.Entered, ((ISolidColorBrush)Application.Current!.Resources["EnteredBrush"]!).Color);
+
+        again.DeleteCommand.Execute(null);
+        Assert.Equal("Mine", again.Current.Name); // The first press only asks.
+        again.DeleteCommand.Execute(null);
+        Assert.True(again.Current.IsBuiltIn);
+    }
+
+    [AvaloniaFact]
+    public void Typing_a_theme_name_does_not_play_the_game()
+    {
+        var (window, model) = Open(new Game(Puzzle));
+        ClickButton(window, b => b.Content is "Themes");
+        ClickButton(window, b => b.Content is "Copy and edit");
+        window.GetVisualDescendants().OfType<TextBox>().First(t => t.IsEffectivelyVisible && t.DataContext is ThemesViewModel).Focus();
+        window.KeyTextInput("5");
+        Press(window, PhysicalKey.Digit5);
+        Assert.Contains("5", model.Themes.Name, StringComparison.Ordinal);
+        Assert.Equal(Puzzle.Givens, model.Game!.Values);
+        Press(window, PhysicalKey.Escape);
+        Assert.False(model.Themes.IsEditing);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Damaged_settings_are_set_aside()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
+        File.WriteAllText(SettingsFile, "damaged");
+        Assert.True(new ThemeManager(Application.Current!, SettingsFile).MatchesSystem);
+        Assert.Equal("damaged", File.ReadAllText(SettingsFile + ".unreadable"));
     }
 }

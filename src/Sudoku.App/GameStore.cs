@@ -27,20 +27,5 @@ public sealed class GameStore(string file)
     }
 
     /// <summary>Returns whether the game was saved.</summary>
-    public bool Save(Game game)
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
-            // Write beside the old save and then swap, so a crash never leaves half a file.
-            var fresh = file + ".new";
-            File.WriteAllText(fresh, SavedGame.Write(game));
-            File.Move(fresh, file, overwrite: true);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
+    public bool Save(Game game) => SafeFile.Write(file, SavedGame.Write(game));
 }
