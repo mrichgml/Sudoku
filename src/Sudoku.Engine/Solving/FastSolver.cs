@@ -16,6 +16,17 @@ public static class FastSolver
         return search.Load(cells) ? search.Run() : 0;
     }
 
+    /// <summary>Like the other overload, but returns null if it is still unsure after <paramref name="mostSteps"/> positions.</summary>
+    public static int? CountSolutions(GameType type, IReadOnlyList<int> cells, int limit, int mostSteps)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        var search = new Search(type, limit, random: null, mostSteps);
+        if (!search.Load(cells))
+            return 0;
+        var count = search.Run();
+        return count < limit && search.GaveUp ? null : count;
+    }
+
     public static bool HasUniqueSolution(GameType type, IReadOnlyList<int> cells) => CountSolutions(type, cells) == 1;
 
     /// <summary>Returns a solution, or null when there is none.</summary>
@@ -34,6 +45,8 @@ public static class FastSolver
         private readonly int[] _used = new int[type.Houses.Count];
         private int _count;
         private int _steps;
+
+        public bool GaveUp => _steps > mostSteps;
 
         public int[]? Found { get; private set; }
 
@@ -119,7 +132,7 @@ public static class FastSolver
             if (bestCount > 1 && !FindOnlyHome(candidates, ref bestCell, ref bestMask))
                 return;
 
-            while (bestMask != 0 && _count < limit)
+            while (bestMask != 0 && _count < limit && !GaveUp)
             {
                 var bit = PickBit(bestMask);
                 bestMask &= ~bit;

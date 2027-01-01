@@ -30,6 +30,8 @@ public sealed partial class GameViewModel : ObservableObject
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(0.25) };
     private readonly Stopwatch _watch = new();
     private TimeSpan _elapsedBefore;
+    private Game? _gameBeforeEntry;
+    private string _ownLevel = "";
 
     public GameViewModel(GameStore store, PlayStore play, ThemeManager themes, TimeProvider? clock = null)
     {
@@ -50,11 +52,22 @@ public sealed partial class GameViewModel : ObservableObject
 
     /// <summary>The kind of puzzle that the next new game will be.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Types), nameof(Levels))]
+    [NotifyPropertyChangedFor(nameof(Types), nameof(Levels), nameof(CanEnterOwn), nameof(EnterOwnText))]
     public partial GameType ChosenType { get; private set; }
 
     public IReadOnlyList<TypeChoice> Types => [.. GameType.All.Select(t => new TypeChoice(t, t == ChosenType))];
     public IReadOnlyList<Level> Levels => ChosenType.Levels;
+    public bool CanEnterOwn => OwnPuzzle.Supports(ChosenType);
+    public string EnterOwnText => $"Enter your own {ChosenType.Name} puzzle";
+
+    /// <summary>Whether the board is being used to type in a puzzle, rather than to play.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(ShowMistakes))]
+    public partial bool IsEntering { get; private set; }
+
+    /// <summary>How to type in a puzzle, or what is wrong with it.</summary>
+    [ObservableProperty]
+    public partial string EntryText { get; private set; } = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(CanCancel), nameof(ChooseText), nameof(PadColumns),
@@ -97,7 +110,7 @@ public sealed partial class GameViewModel : ObservableObject
     public partial HintView? Hint { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanCancel))]
+    [NotifyPropertyChangedFor(nameof(CanCancel), nameof(IsPlaying))]
     public partial bool IsGenerating { get; private set; }
 
     [ObservableProperty]
@@ -110,6 +123,8 @@ public sealed partial class GameViewModel : ObservableObject
     public partial IReadOnlyList<DigitKey> Digits { get; private set; } = [];
 
     public string Title => Game is null ? "Sudoku"
+        : IsEntering ? $"Your own {Game.Type.Name} puzzle"
+        : Game.IsOwn ? $"Your own {Game.Type.Name} · {_ownLevel}"
         : Game.Daily is { } day ? $"Daily puzzle, {day:d MMM} · {Game.Puzzle.Level}"
         : $"{Game.Type.Name} · {Game.Puzzle.Level}";
 
@@ -118,7 +133,7 @@ public sealed partial class GameViewModel : ObservableObject
     public bool IsDailySolved => _play.Statistics.HasSolvedDaily(Today);
     public string DailyText => IsDailySolved ? "Today's puzzle is solved" : $"Today's puzzle · {PuzzleGenerator.DailyLevel(Today)}";
     public StatisticsView Statistics => new(_play.Statistics, Today);
-    public bool IsPlaying => Game is not null && !IsPaused && !IsCovered;
+    public bool IsPlaying => Game is not null && !IsPaused && !IsCovered && !(IsEntering && IsGenerating);
     public bool IsBoardHidden => IsPaused || IsChoosing;
     public bool CanCancel => Game is not null && !IsGenerating;
 
@@ -129,7 +144,7 @@ public sealed partial class GameViewModel : ObservableObject
 
     private Help Help => Game is null ? Help.For(Level.Easy) : _play.HelpFor(Game.Puzzle.Level);
 
-    public bool ShowMistakes { get => Help.ShowMistakes; set => ChangeHelp(Help with { ShowMistakes = value }); }
+    public bool ShowMistakes { get => !IsEntering && Help.ShowMistakes; set => ChangeHelp(Help with { ShowMistakes = value }); }
 
     public bool AllowHints { get => Help.Hints; set => ChangeHelp(Help with { Hints = value }); }
 
@@ -181,6 +196,14 @@ public sealed partial class GameViewModel : ObservableObject
     {
         if (!IsPlaying || digit < 1 || digit > Game!.Type.Size)
             return;
+        if (IsEntering)
+        {
+            // Move on after each digit, so a whole grid can be typed in one go.
+            if (Game.Values[SelectedCell] != digit)
+                Changed(Game.Enter(SelectedCell, digit));
+            SelectNext();
+            return;
+        }
         Changed(NotesMode ? Game.ToggleNote(SelectedCell, digit) : Game.Enter(SelectedCell, digit));
     }
 
@@ -231,7 +254,7 @@ public sealed partial class GameViewModel : ObservableObject
             SelectedCell = move.Cell;
     }
 
-    private bool CanHint => IsPlaying && AllowHints;
+    private bool CanHint => IsPlaying && !IsEntering && AllowHints;
     private bool CanUndo => IsPlaying && Game!.CanUndo;
     private bool CanRedo => IsPlaying && Game!.CanRedo;
 
@@ -243,12 +266,12 @@ public sealed partial class GameViewModel : ObservableObject
         Save();
     }
 
-    private bool CanTogglePause => Game is not null && !IsCovered;
+    private bool CanTogglePause => Game is not null && !IsCovered && !IsEntering;
 
     /// <summary>Stops the clock when the player cannot see the board.</summary>
     public void Pause()
     {
-        if (IsPlaying)
+        if (IsPlaying && !IsEntering)
             TogglePause();
     }
 
@@ -325,6 +348,86 @@ public sealed partial class GameViewModel : ObservableObject
         return IsDailySolved ? Task.CompletedTask : BeginAsync(() => new(PuzzleGenerator.Daily(today)) { Daily = today });
     }
 
+    [RelayCommand]
+    private void EnterOwn()
+    {
+        if (!CanEnterOwn || IsGenerating)
+            return;
+        UpdateTime(); // Keeps the time of the game to go back to.
+        _gameBeforeEntry = Game;
+        IsEntering = true;
+        EntryText = "Type the digits row by row. Press 0 to skip a cell. You can also paste a puzzle as text.";
+        Show(OwnPuzzle.Blank(ChosenType));
+    }
+
+    /// <summary>Leaves a cell empty and moves on, while typing in a puzzle.</summary>
+    public void SkipCell()
+    {
+        if (!IsPlaying || !IsEntering)
+            return;
+        Changed(Game!.Erase(SelectedCell));
+        SelectNext();
+    }
+
+    private void SelectNext() => SelectedCell = (SelectedCell + 1) % Game!.Type.CellCount;
+
+    public void PasteOwn(string? text)
+    {
+        if (!IsPlaying || !IsEntering)
+            return;
+        if (OwnPuzzle.Read(Game!.Type, text ?? "") is not { } cells)
+        {
+            EntryText = $"That text is not a {Game.Type.Name} puzzle. It needs {Game.Type.CellCount} characters: a digit for each filled cell, and a full stop or 0 for each empty one.";
+            return;
+        }
+        Changed(Game.EnterAll(cells));
+        EntryText = "Pasted. Check it against the original, then play.";
+    }
+
+    [RelayCommand]
+    private async Task PlayOwnAsync()
+    {
+        if (!IsPlaying || !IsEntering)
+            return;
+        var (type, cells) = (Game!.Type, Game.Values.ToArray());
+        IsGenerating = true;
+        try
+        {
+            var (game, problem) = await Task.Run(() => OwnPuzzle.Check(type, cells));
+            if (game is null)
+            {
+                EntryText = problem!;
+                return;
+            }
+            if (_play.HelpFor(game.Puzzle.Level).FillNotes)
+                game.FillNotes();
+            _gameBeforeEntry = null;
+            IsEntering = false;
+            Show(game);
+            Save();
+        }
+        finally
+        {
+            IsGenerating = false;
+            RunClock();
+        }
+    }
+
+    /// <summary>Goes back to the new-game card, with the earlier game still there.</summary>
+    [RelayCommand]
+    private void CancelOwn()
+    {
+        if (!IsEntering || IsGenerating)
+            return;
+        IsEntering = false;
+        if (_gameBeforeEntry is { } game)
+            Show(game);
+        else
+            Game = null;
+        _gameBeforeEntry = null;
+        ChooseNew();
+    }
+
     private async Task BeginAsync(Func<Game> make)
     {
         if (IsGenerating)
@@ -356,7 +459,7 @@ public sealed partial class GameViewModel : ObservableObject
 
     public void Save()
     {
-        if (Game is null)
+        if (Game is null || IsEntering) // A puzzle being typed in must not replace the saved game.
             return;
         UpdateTime();
         SaveFailed = !_store.Save(Game);
@@ -367,6 +470,7 @@ public sealed partial class GameViewModel : ObservableObject
         _watch.Reset();
         _elapsedBefore = game.Elapsed;
         Hint = null;
+        _ownLevel = game.IsOwn && !IsEntering ? LogicSolver.Rate(game.Type, game.Puzzle.Givens)?.ToString() ?? "beyond Expert" : "";
         Game = game;
         SelectedCell = Math.Max(0, game.Values.ToList().IndexOf(0));
         NotesMode = false;
@@ -383,7 +487,7 @@ public sealed partial class GameViewModel : ObservableObject
         Hint = null;
         Refresh();
         Save();
-        if (Game!.IsSolved)
+        if (Game!.IsSolved && !Game.IsOwn)
         {
             _play.Statistics.Add(Game);
             SaveFailed |= !_play.SaveStatistics();
@@ -401,7 +505,7 @@ public sealed partial class GameViewModel : ObservableObject
 
     private void RunClock()
     {
-        if (IsPlaying)
+        if (IsPlaying && !IsEntering)
             _watch.Start();
         else
             _watch.Stop();

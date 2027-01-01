@@ -35,7 +35,9 @@
       <StackPanel Grid.Column="1" Spacing="10" VerticalAlignment="Center">
         <StackPanel Spacing="2" Margin="4,0,0,8">
           <TextBlock Classes="page quiet" Text="{Binding Title}" FontSize="15" />
-          <TextBlock Classes="page" Text="{Binding TimeText}" FontSize="36" FontWeight="SemiBold" FontFeatures="tnum" />
+          <TextBlock Classes="page" Text="{Binding TimeText}" FontSize="36" FontWeight="SemiBold" FontFeatures="tnum" IsVisible="{Binding !IsEntering}" />
+          <TextBlock Classes="page" Text="{Binding EntryText}" TextWrapping="Wrap" IsVisible="{Binding IsEntering}"
+                     AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
 
         <ItemsControl ItemsSource="{Binding Digits}">
@@ -51,44 +53,59 @@
                       CommandParameter="{Binding Digit}">
                 <StackPanel>
                   <TextBlock Text="{Binding Digit}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                  <TextBlock Classes="quiet" Text="{Binding Remaining}" FontSize="11" HorizontalAlignment="Center" />
+                  <TextBlock Classes="quiet" Text="{Binding Remaining}" FontSize="11" HorizontalAlignment="Center"
+                             IsVisible="{Binding !$parent[Window].((app:GameViewModel)DataContext).IsEntering}" />
                 </StackPanel>
               </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-          <ToggleButton Content="Notes" IsChecked="{Binding NotesMode}" ToolTip.Tip="N" />
-          <Button Grid.Column="1" Content="Erase" Command="{Binding EraseCommand}" ToolTip.Tip="Delete" />
-        </Grid>
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-          <Button Content="Undo" Command="{Binding UndoCommand}" ToolTip.Tip="Ctrl+Z" />
-          <Button Grid.Column="1" Content="Redo" Command="{Binding RedoCommand}" ToolTip.Tip="Ctrl+Y" />
-        </Grid>
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-          <Button Content="Hint" Command="{Binding GiveHintCommand}" ToolTip.Tip="H" />
-          <Button Grid.Column="1" Content="Help">
-            <Button.Flyout>
-              <Flyout Placement="Left">
-                <StackPanel Spacing="4" MaxWidth="280">
-                  <CheckBox Content="Show mistakes" IsChecked="{Binding ShowMistakes}" />
-                  <CheckBox Content="Fill in notes at the start" IsChecked="{Binding FillNotes}" />
-                  <CheckBox Content="Allow hints" IsChecked="{Binding AllowHints}" />
-                  <TextBlock Text="Remembered for each level." FontSize="12" />
-                </StackPanel>
-              </Flyout>
-            </Button.Flyout>
-          </Button>
-        </Grid>
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-          <Button Content="{Binding PauseLabel}" Command="{Binding TogglePauseCommand}" ToolTip.Tip="P" />
-          <Button Grid.Column="1" Content="New game" Command="{Binding ChooseNewCommand}" />
-        </Grid>
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-          <Button Content="Themes" Command="{Binding ShowThemesCommand}" />
-          <Button Grid.Column="1" Content="Statistics" Command="{Binding ShowStatisticsCommand}" />
-        </Grid>
+        <StackPanel Spacing="10" IsVisible="{Binding !IsEntering}">
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <ToggleButton Content="Notes" IsChecked="{Binding NotesMode}" ToolTip.Tip="N" />
+            <Button Grid.Column="1" Content="Erase" Command="{Binding EraseCommand}" ToolTip.Tip="Delete" />
+          </Grid>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Content="Undo" Command="{Binding UndoCommand}" ToolTip.Tip="Ctrl+Z" />
+            <Button Grid.Column="1" Content="Redo" Command="{Binding RedoCommand}" ToolTip.Tip="Ctrl+Y" />
+          </Grid>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Content="Hint" Command="{Binding GiveHintCommand}" ToolTip.Tip="H" />
+            <Button Grid.Column="1" Content="Help">
+              <Button.Flyout>
+                <Flyout Placement="Left">
+                  <StackPanel Spacing="4" MaxWidth="280">
+                    <CheckBox Content="Show mistakes" IsChecked="{Binding ShowMistakes}" />
+                    <CheckBox Content="Fill in notes at the start" IsChecked="{Binding FillNotes}" />
+                    <CheckBox Content="Allow hints" IsChecked="{Binding AllowHints}" />
+                    <TextBlock Text="Remembered for each level." FontSize="12" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </Grid>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Content="{Binding PauseLabel}" Command="{Binding TogglePauseCommand}" ToolTip.Tip="P" />
+            <Button Grid.Column="1" Content="New game" Command="{Binding ChooseNewCommand}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Content="Themes" Command="{Binding ShowThemesCommand}" />
+            <Button Grid.Column="1" Content="Statistics" Command="{Binding ShowStatisticsCommand}" />
+          </Grid>
+        </StackPanel>
+        <StackPanel Spacing="10" IsVisible="{Binding IsEntering}">
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Content="Erase" Command="{Binding EraseCommand}" ToolTip.Tip="Delete" />
+            <Button Grid.Column="1" Content="Paste" Click="Paste" ToolTip.Tip="Ctrl+V" />
+          </Grid>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Content="Undo" Command="{Binding UndoCommand}" ToolTip.Tip="Ctrl+Z" />
+            <Button Grid.Column="1" Content="Redo" Command="{Binding RedoCommand}" ToolTip.Tip="Ctrl+Y" />
+          </Grid>
+          <Button Classes="accent" Content="Check and play" Command="{Binding PlayOwnCommand}" />
+          <Button Content="Cancel" Command="{Binding CancelOwnCommand}" ToolTip.Tip="Esc" />
+        </StackPanel>
 
         <TextBlock Text="This game could not be saved. Check the free space on your disk." TextWrapping="Wrap"
                    Foreground="{DynamicResource PageErrorBrush}" IsVisible="{Binding SaveFailed}" />
@@ -144,6 +161,9 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <Button Content="{Binding EnterOwnText}" Command="{Binding EnterOwnCommand}" Margin="0,8,0,0"
+                  Background="{DynamicResource PageBrush}" Foreground="{DynamicResource PageInkBrush}"
+                  IsVisible="{Binding CanEnterOwn}" IsEnabled="{Binding !IsGenerating}" />
           <Button Content="Cancel" Command="{Binding CancelNewCommand}" IsVisible="{Binding CanCancel}" />
         </StackPanel>
       </Border>

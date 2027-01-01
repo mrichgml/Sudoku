@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -460,6 +461,49 @@ public sealed class MainWindowTests : IDisposable
         Assert.Contains(model.Statistics.Rows, r => r is { Best: "–", Average: "25:02" });
         Press(window, PhysicalKey.Escape);
         Assert.True(model.IsPlaying);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Your_own_puzzle_can_be_typed_checked_and_played()
+    {
+        var earlier = new Game(Puzzle);
+        earlier.Enter(FirstEmpty, 1);
+        var (window, model) = Open(earlier);
+        model.ChooseNewCommand.Execute(null);
+        ClickButton(window, b => b.CommandParameter is GameType { Id: "killer" });
+        Assert.False(model.CanEnterOwn);
+        ClickButton(window, b => b.CommandParameter is GameType { Id: "mini4" });
+        Screenshot(window, "new-game-own");
+        ClickButton(window, b => b.Content is "Enter your own Mini 4×4 puzzle");
+        Assert.True(model.IsEntering);
+
+        Press(window, PhysicalKey.Digit1);
+        Press(window, PhysicalKey.Digit0);
+        Press(window, PhysicalKey.Digit1);
+        Assert.Equal(3, model.SelectedCell);
+        Assert.Equal([1, 0, 1], model.Game!.Values.Take(3));
+        ClickButton(window, b => b.Content is "Check and play");
+        await WaitFor(() => !model.IsGenerating);
+        Assert.Contains("break a rule", model.EntryText, StringComparison.Ordinal);
+        Screenshot(window, "own-problem");
+
+        // Cancelling brings the earlier game back untouched, also on disk.
+        Press(window, PhysicalKey.Escape);
+        Assert.False(model.IsEntering);
+        Assert.Equal(1, model.Game.Values[FirstEmpty]);
+        Assert.Equal(GameType.Classic, new GameStore(SaveFile).Load()!.Type);
+
+        ClickButton(window, b => b.Content is "Enter your own Mini 4×4 puzzle");
+        await window.Clipboard!.SetTextAsync("1... ..3. .4.. ...2");
+        Press(window, PhysicalKey.V, RawInputModifiers.Control);
+        await WaitFor(() => model.Game.Values[15] == 2);
+        ClickButton(window, b => b.Content is "Check and play");
+        await WaitFor(() => !model.IsEntering);
+        Assert.StartsWith("Your own Mini 4×4", model.Title, StringComparison.Ordinal);
+        Assert.True(model.Game.IsGiven(0));
+        Solve(window, model);
+        Assert.Empty(new PlayStore(Path.GetDirectoryName(SaveFile)!).Statistics.Summaries());
         window.Close();
     }
 }

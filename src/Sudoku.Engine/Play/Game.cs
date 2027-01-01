@@ -35,6 +35,9 @@ public sealed class Game
     /// <summary>The date, when this is a daily puzzle.</summary>
     public DateOnly? Daily { get; init; }
 
+    /// <summary>Whether the player typed in the puzzle. These do not count in the statistics.</summary>
+    public bool IsOwn { get; init; }
+
     public bool CanUndo => _done > 0 && !IsSolved;
     public bool CanRedo => _done < _moves.Count;
     public bool IsSolved => _values.AsSpan().SequenceEqual(Puzzle.Solution.ToArray());
@@ -84,6 +87,17 @@ public sealed class Game
                 move.Add(new(cell, 0, _notes[cell], 0, notes));
         }
         return move.Count > 0 && Do([.. move]);
+    }
+
+    /// <summary>Replaces every digit and note that can be changed, as one move.</summary>
+    public bool EnterAll(IReadOnlyList<int> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        foreach (var digit in values.Where(d => d != 0))
+            CheckDigit(digit);
+        CellChange[] move = [.. Enumerable.Range(0, Type.CellCount).Where(c => CanChange(c) && (_values[c] != values[c] || _notes[c] != 0))
+            .Select(c => new CellChange(c, _values[c], _notes[c], values[c], 0))];
+        return move.Length > 0 && Do(move);
     }
 
     /// <summary>Writes a digit, or clears it if it is already there. Matching notes nearby are tidied away.</summary>

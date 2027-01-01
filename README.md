@@ -61,6 +61,10 @@ dotnet run -c Release --project tools/Sudoku.Tool -- measure --count 100
 
 `rate` prints every step of the solution with its reason.
 
+## Enter your own puzzle
+
+Choose **New game**, pick Classic, Mini or Diagonal, then **Enter your own puzzle**. Type the digits row by row, with 0 for an empty cell, or paste them as text. Sudoku checks that there is exactly one solution before you start. These games do not count in the statistics.
+
 ## Make the installers
 
 Publishing a GitHub release with a tag such as `v1.1.0` builds the installers, tests them on Windows and Linux, and attaches them to the release. Every pull request builds test copies too.

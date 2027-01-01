@@ -15,7 +15,7 @@ public static class SavedGame
         return JsonSerializer.Serialize(new SavedGameData(
             FormatVersion, game.Type.Id, game.Puzzle.Level, game.Puzzle.Seed, Grid.Format(game.Puzzle.Givens),
             [.. game.Moves.Select(m => m.Select(c => new[] { c.Cell, c.OldValue, c.OldNotes, c.NewValue, c.NewNotes }).ToArray())],
-            game.MovesDone, game.Elapsed.TotalSeconds, game.Hints, game.Daily, game.Type.Regions, game.Type.CageText), SavedGameJson.Default.SavedGameData);
+            game.MovesDone, game.Elapsed.TotalSeconds, game.Hints, game.Daily, game.Type.Regions, game.Type.CageText, game.IsOwn), SavedGameJson.Default.SavedGameData);
     }
 
     /// <summary>The only solution, or null. Logic is used for Killer, where a search can take many seconds.</summary>
@@ -38,7 +38,8 @@ public static class SavedGame
             if (type.Id != data.Type || (type.Id == GameType.Jigsaw.Id && data.Regions is null) || (type.Id == GameType.Killer.Id && data.Cages is null))
                 return null;
             var givens = Grid.Parse(type, data.Givens);
-            if (!type.Levels.Contains(data.Level) || Solve(type, givens) is not { } solution
+            // A typed-in puzzle can have a level that the generator does not offer for its type.
+            if (!(data.Own ? Enum.IsDefined(data.Level) : type.Levels.Contains(data.Level)) || Solve(type, givens) is not { } solution
                 || data.Done < 0 || data.Done > data.Moves.Length || data.Seconds is not (>= 0 and < 1e9) || data.Hints < 0)
                 return null;
 
@@ -50,7 +51,7 @@ public static class SavedGame
 
             var puzzle = new Puzzle(type, data.Level, data.Seed, givens, solution);
             return new(puzzle, data.Moves.Select(m => m.Select(c => new CellChange(c[0], c[1], c[2], c[3], c[4])).ToArray()),
-                data.Done, TimeSpan.FromSeconds(data.Seconds)) { Hints = data.Hints, Daily = data.Daily };
+                data.Done, TimeSpan.FromSeconds(data.Seconds)) { Hints = data.Hints, Daily = data.Daily, IsOwn = data.Own };
         }
         catch (Exception e) when (e is JsonException or FormatException or ArgumentException)
         {
@@ -71,7 +72,8 @@ internal sealed record SavedGameData(
     int Hints = 0,
     DateOnly? Daily = null,
     string? Regions = null,
-    string? Cages = null);
+    string? Cages = null,
+    bool Own = false);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(SavedGameData))]
