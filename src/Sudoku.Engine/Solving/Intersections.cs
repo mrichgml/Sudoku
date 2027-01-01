@@ -11,7 +11,7 @@ internal static class Intersections
     {
         foreach (var from in g.Type.Houses)
         {
-            if (from.Kind == HouseKind.Box != (technique == Technique.PointingPair))
+            if (from.IsBlock != (technique == Technique.PointingPair))
                 continue;
             for (var digit = 1; digit <= g.Type.Size; digit++)
             {
@@ -19,8 +19,8 @@ internal static class Intersections
                 foreach (var cell in from.Cells)
                     if (g.Allows(cell, digit))
                         homes.Add(cell);
-                // Two groups never share more cells than one side of a box.
-                if (homes.Count < 2 || homes.Count > Math.Max(g.Type.BoxRows, g.Type.BoxColumns))
+                // Square boxes share at most one side with a line; irregular regions can share more.
+                if (homes.Count < 2 || (g.Type.Regions is null && homes.Count > Math.Max(g.Type.BoxRows, g.Type.BoxColumns)))
                     continue;
 
                 foreach (var h in g.Type.HousesOf(homes[0]))

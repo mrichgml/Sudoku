@@ -20,13 +20,18 @@ public sealed class GameType
     public static GameType Mini6 { get; } = new("mini6", "Mini 6×6", 2, 3, diagonals: false,
         [Level.Beginner, Level.Easy, Level.Medium, Level.Expert]);
 
-    public static IReadOnlyList<GameType> All { get; } = [Classic, Mini4, Mini6, Diagonal];
+    /// <summary>Stands for every Jigsaw puzzle. Each real one has its own regions, made by <see cref="WithRegions"/>.</summary>
+    public static GameType Jigsaw { get; } = new("jigsaw", "Jigsaw", 3, 3, diagonals: false,
+        [Level.Beginner, Level.Easy, Level.Medium, Level.Hard, Level.Expert],
+        [.. "111113333112122333122225563444225563445555666744495696747899696777889999777888888".Select(c => c - '1')]);
+
+    public static IReadOnlyList<GameType> All { get; } = [Classic, Mini4, Mini6, Diagonal, Jigsaw];
 
     private readonly int[][] _peers;
     private readonly int[][] _housesOfCell;
     private readonly bool[] _sees;
 
-    private GameType(string id, string name, int boxRows, int boxColumns, bool diagonals, Level[] levels)
+    private GameType(string id, string name, int boxRows, int boxColumns, bool diagonals, Level[] levels, int[]? regions = null)
     {
         Id = id;
         Name = name;
@@ -36,7 +41,8 @@ public sealed class GameType
         CellCount = Size * Size;
         AllDigits = (1 << Size) - 1;
         Levels = levels;
-        Houses = BuildHouses(diagonals);
+        Houses = BuildHouses(diagonals, regions);
+        Regions = regions is null ? null : string.Concat(regions.Select(r => (char)('1' + r)));
 
         _sees = new bool[CellCount * CellCount];
         foreach (var house in Houses)
@@ -64,6 +70,9 @@ public sealed class GameType
 
     public IReadOnlyList<House> Houses { get; }
 
+    /// <summary>For Jigsaw, one character per cell saying which region it is in, from 1. Otherwise null.</summary>
+    public string? Regions { get; }
+
     /// <summary>The ability levels this grid can really provide. Small grids cannot need the harder techniques.</summary>
     public IReadOnlyList<Level> Levels { get; }
 
@@ -82,12 +91,25 @@ public sealed class GameType
     /// <summary>A readable cell name such as r3c7.</summary>
     public string NameOf(int cell) => $"r{RowOf(cell) + 1}c{ColumnOf(cell) + 1}";
 
+    /// <summary>Jigsaw with the given regions, written like <see cref="Regions"/>.</summary>
+    public static GameType WithRegions(string regions)
+    {
+        ArgumentNullException.ThrowIfNull(regions);
+        int[] numbers = [.. regions.Select(c => c - '1')];
+        if (numbers.Length != 81 || Enumerable.Range(0, 9).Any(r => numbers.Count(n => n == r) != 9 || !Generation.RegionMaker.IsConnected(numbers, r)))
+            throw new FormatException("Jigsaw needs nine regions of nine joined cells.");
+        return WithRegions(numbers);
+    }
+
+    internal static GameType WithRegions(int[] regions) =>
+        new(Jigsaw.Id, Jigsaw.Name, 3, 3, diagonals: false, [.. Jigsaw.Levels], regions);
+
     public static GameType FromId(string id) =>
         All.FirstOrDefault(t => t.Id == id) ?? throw new ArgumentException($"Unknown game type '{id}'.", nameof(id));
 
     public override string ToString() => Name;
 
-    private List<House> BuildHouses(bool diagonals)
+    private List<House> BuildHouses(bool diagonals, int[]? regions)
     {
         var all = Enumerable.Range(0, Size).ToArray();
         var houses = new List<House>();
@@ -97,6 +119,11 @@ public sealed class GameType
             houses.Add(new(HouseKind.Column, c + 1, [.. all.Select(r => r * Size + c)]));
         foreach (var b in all)
         {
+            if (regions is not null)
+            {
+                houses.Add(new(HouseKind.Region, b + 1, [.. Enumerable.Range(0, CellCount).Where(c => regions[c] == b)]));
+                continue;
+            }
             // Each band holds BoxRows boxes side by side, because Size / BoxColumns == BoxRows.
             var top = b / BoxRows * BoxRows;
             var left = b % BoxRows * BoxColumns;

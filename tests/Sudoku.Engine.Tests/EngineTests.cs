@@ -11,13 +11,36 @@ public class GameTypeTests
     [InlineData("mini4", 12)]
     [InlineData("mini6", 18)]
     [InlineData("diagonal", 29)]
+    [InlineData("jigsaw", 27)]
     public void Houses_cover_the_grid_evenly(string id, int houses)
     {
         var type = GameType.FromId(id);
         Assert.Equal(houses, type.Houses.Count);
         Assert.All(type.Houses, h => Assert.Equal(type.Size, h.Cells.Distinct().Count()));
-        foreach (var kind in new[] { HouseKind.Row, HouseKind.Column, HouseKind.Box })
-            Assert.Equal(Enumerable.Range(0, type.CellCount), type.Houses.Where(h => h.Kind == kind).SelectMany(h => h.Cells).Order());
+        foreach (var isKind in new Func<House, bool>[] { h => h.Kind == HouseKind.Row, h => h.Kind == HouseKind.Column, h => h.IsBlock })
+            Assert.Equal(Enumerable.Range(0, type.CellCount), type.Houses.Where(isKind).SelectMany(h => h.Cells).Order());
+    }
+
+    [Fact]
+    public void Each_Jigsaw_puzzle_has_its_own_joined_up_regions()
+    {
+        var puzzles = Enumerable.Range(0, 30).Select(s => PuzzleGenerator.Generate(GameType.Jigsaw, Level.Medium, (ulong)s)).ToArray();
+        Assert.Equal(puzzles.Length, puzzles.Select(p => p.Type.Regions).Distinct().Count());
+        Assert.All(puzzles, p =>
+        {
+            var again = GameType.WithRegions(p.Type.Regions!); // Checks that they are joined up.
+            Assert.True(Grid.IsSolved(again, p.Solution));
+            Assert.NotEqual(Enumerable.Range(0, 81).Select(c => (char)('1' + c / 27 * 3 + c % 9 / 3)), p.Type.Regions!);
+        });
+    }
+
+    [Fact]
+    public void Broken_regions_are_refused()
+    {
+        var regions = GameType.Jigsaw.Regions!;
+        Assert.Throws<FormatException>(() => GameType.WithRegions(regions[1..]));
+        Assert.Throws<FormatException>(() => GameType.WithRegions('2' + regions[1..])); // Ten cells and eight.
+        Assert.Throws<FormatException>(() => GameType.WithRegions('9' + regions[1..80] + '1')); // Two lone corners.
     }
 
     [Fact]
@@ -149,14 +172,14 @@ public class LogicSolverTests
     {
         var used = new ConcurrentDictionary<Technique, int>();
         Parallel.ForEach(
-            from type in new[] { GameType.Classic, GameType.Diagonal, GameType.Mini6 }
+            from type in new[] { GameType.Classic, GameType.Diagonal, GameType.Mini6, GameType.Jigsaw }
             from level in type.Levels
             from seed in Enumerable.Range(0, level == Level.Expert ? 200 : 25)
             select (type, level, seed),
             item =>
             {
                 var puzzle = PuzzleGenerator.Generate(item.type, item.level, (ulong)item.seed);
-                var grid = new CandidateGrid(item.type, puzzle.Givens);
+                var grid = new CandidateGrid(puzzle.Type, puzzle.Givens);
                 while (LogicSolver.NextStep(grid) is { } step)
                 {
                     Assert.True(step.Placements.Count + step.Eliminations.Count > 0);
@@ -195,10 +218,12 @@ public class PuzzleGeneratorTests
         Parallel.For(0, 20, seed =>
         {
             var puzzle = PuzzleGenerator.Generate(type, level, (ulong)seed);
-            Assert.Equal(1, FastSolver.CountSolutions(type, puzzle.Givens));
-            Assert.True(Grid.IsSolved(type, puzzle.Solution));
+            var rules = puzzle.Type;
+            Assert.Equal(id, rules.Id);
+            Assert.Equal(1, FastSolver.CountSolutions(rules, puzzle.Givens));
+            Assert.True(Grid.IsSolved(rules, puzzle.Solution));
             Assert.All(Enumerable.Range(0, type.CellCount), c => Assert.True(puzzle.Givens[c] == 0 || puzzle.Givens[c] == puzzle.Solution[c]));
-            Assert.Equal(level, LogicSolver.Rate(type, puzzle.Givens));
+            Assert.Equal(level, LogicSolver.Rate(rules, puzzle.Givens));
             Assert.Equal(puzzle.Givens.Select(d => d == 0), puzzle.Givens.Reverse().Select(d => d == 0));
         });
     }

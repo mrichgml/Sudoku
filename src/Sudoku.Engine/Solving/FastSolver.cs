@@ -21,17 +21,19 @@ public static class FastSolver
     /// <summary>Returns a solution, or null when there is none.</summary>
     public static int[]? Solve(GameType type, IReadOnlyList<int> cells) => Solve(type, cells, random: null);
 
-    internal static int[]? Solve(GameType type, IReadOnlyList<int> cells, StableRandom? random)
+    /// <summary>Also gives up, returning null, after looking at <paramref name="mostSteps"/> positions.</summary>
+    internal static int[]? Solve(GameType type, IReadOnlyList<int> cells, StableRandom? random, int mostSteps = int.MaxValue)
     {
-        var search = new Search(type, limit: 1, random);
+        var search = new Search(type, limit: 1, random, mostSteps);
         return search.Load(cells) && search.Run() == 1 ? search.Found : null;
     }
 
-    private sealed class Search(GameType type, int limit, StableRandom? random)
+    private sealed class Search(GameType type, int limit, StableRandom? random, int mostSteps = int.MaxValue)
     {
         private readonly int[] _values = new int[type.CellCount];
         private readonly int[] _used = new int[type.Houses.Count];
         private int _count;
+        private int _steps;
 
         public int[]? Found { get; private set; }
 
@@ -81,6 +83,8 @@ public static class FastSolver
 
         private void Step()
         {
+            if (++_steps > mostSteps)
+                return;
             // Branch on the emptiest choice: the cell with the fewest digits, or a digit with one home.
             int bestCell = -1, bestMask = 0, bestCount = int.MaxValue;
             Span<int> candidates = stackalloc int[type.CellCount];

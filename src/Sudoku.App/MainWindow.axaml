@@ -121,7 +121,7 @@
           <TextBlock Classes="quiet" Margin="0,8,0,0" Text="{Binding DailyText}" IsVisible="{Binding IsDailySolved}" />
           <ItemsControl ItemsSource="{Binding Types}" Margin="0,8,0,0" IsEnabled="{Binding !IsGenerating}">
             <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="8" RowSpacing="8" /></ItemsPanelTemplate>
+              <ItemsPanelTemplate><UniformGrid Columns="3" ColumnSpacing="8" RowSpacing="8" /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="app:TypeChoice">
