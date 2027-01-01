@@ -39,9 +39,17 @@ jobs:
         with:
           name: installers
           path: installers
-      - name: Install, start a game, reinstall and uninstall
+      - name: Download an earlier version to install over
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1.0.1 --repo ${{ github.repository }} --pattern '*Setup.exe' --dir previous
+      - name: Install, start a game, replace each version with the other, and uninstall
         shell: pwsh
-        run: packaging/test-windows.ps1 -Setup (Get-Item installers/*Setup.exe).FullName -Screenshot "$PWD/windows.png"
+        run: >-
+          packaging/test-windows.ps1
+          -Setup (Get-Item installers/*Setup.exe).FullName
+          -Previous (Get-Item previous/*Setup.exe).FullName
+          -Screenshot "$PWD/windows.png"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

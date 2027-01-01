@@ -9,7 +9,9 @@ Download from the [releases page](https://github.com/mrichgml/Sudoku/releases). 
 - **Windows 10 or 11:** run `Sudoku-…-Windows-Setup.exe`. It installs for your account only, without administrator rights, and adds Start menu and desktop shortcuts. The installer is not signed yet, so Windows may warn about it: choose **More info**, then **Run anyway**.
 - **Linux (64-bit Intel or AMD):** make `Sudoku-…-Linux.AppImage` executable and open it. There is nothing to install.
 
-Uninstalling keeps your saved game.
+To change version on Windows, run the other installer. It replaces whatever version you have, older or newer, after asking once, and closes the game if it is open. On Linux, replace the old file with the new one.
+
+Changing version and uninstalling both keep your saved game, themes and statistics.
 
 ## Play
 

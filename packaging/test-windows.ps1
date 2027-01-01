@@ -1,6 +1,7 @@
-# Installs the game, starts a game in its real window, reinstalls, and uninstalls it.
+# Installs the game, starts a game in its real window, installs over it, and uninstalls it.
+# With -Previous, the installer of another version, it also replaces that version and is replaced by it.
 # For a throwaway machine such as a build server: it changes the current user's installed copy and saved game.
-param([Parameter(Mandatory)] [string] $Setup, [string] $Screenshot)
+param([Parameter(Mandatory)] [string] $Setup, [string] $Previous, [string] $Screenshot)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 
@@ -13,31 +14,54 @@ function WaitFor($message, [scriptblock] $find) {
     foreach ($i in 1..60) { $found = & $find; if ($found) { Write-Host "ok: $message"; return $found }; Start-Sleep -Milliseconds 500 }
     throw "FAILED: $message"
 }
-function Install {
-    $process = Start-Process $Setup '--silent' -PassThru
+function Install($installer) {
+    $process = Start-Process $installer '--silent' -PassThru
     Assert ($process.WaitForExit(120000) -and $process.ExitCode -eq 0) 'the installer finishes without errors'
 }
 function UninstallEntry {
     Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall -ErrorAction SilentlyContinue |
         Get-ItemProperty | Where-Object DisplayName -eq 'Sudoku'
 }
+function Button($window, [string[]] $names) {
+    $isButton = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+    $window.FindAll('Descendants', $isButton) | Where-Object { $_.Current.Name -in $names } | Select-Object -First 1
+}
+function Press($button) { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function OpenWindow($process) { [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle) }
+function RunningApp { Get-Process Sudoku -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 }
+
+# Installs the way a player does, by answering the installer's question, while the game is still open.
+function InstallOver($installer) {
+    $version = (Get-Item $installer).Name -replace '^Sudoku-(.+)-Windows-Setup\.exe$', '$1'
+    $old = (RunningApp).Id
+    $process = Start-Process $installer -PassThru
+    $isSetup = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+    $answer = WaitFor "installing $version asks once before replacing" {
+        [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $isSetup) |
+            ForEach-Object { Button $_ 'Update', 'Downgrade', 'Repair' } | Select-Object -First 1
+    }
+    Write-Host "    it offers: $($answer.Current.Name)"
+    Press $answer
+    Assert ($process.WaitForExit(120000) -and $process.ExitCode -eq 0) 'the installer finishes without errors'
+    $app = WaitFor 'the new copy opens by itself' { RunningApp | Where-Object Id -ne $old }
+    Assert (-not (Get-Process -Id $old -ErrorAction SilentlyContinue)) 'the old copy was closed'
+    $entries = @(UninstallEntry)
+    Assert ($entries.Count -eq 1 -and $entries[0].DisplayVersion -eq $version) "installed apps lists only version $version"
+    Assert (@(Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'mrichgml.*').Count -eq 1) 'no files from the old version are left'
+    WaitFor 'the game in progress is still there' { Button (OpenWindow $app) 'Pause' | Where-Object { $_.Current.IsEnabled } } | Out-Null
+}
 
 Assert (-not (Test-Path $save)) 'there is no saved game to begin with'
-Install
+Install $Setup
 $shortcuts | ForEach-Object { Assert (Test-Path $_) "shortcut exists: $_" }
 Assert (UninstallEntry) 'Sudoku is listed in installed apps'
 
 Get-Process Sudoku -ErrorAction SilentlyContinue | Stop-Process
 Start-Process $shortcuts[1]
-$app = WaitFor 'the Start menu shortcut opens a window' { Get-Process Sudoku -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 }
+$app = WaitFor 'the Start menu shortcut opens a window' { RunningApp }
 Assert ($app.Path -like "$installed\*") "it runs from the install folder: $($app.Path)"
 
-$window = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
-$isBeginner = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Beginner')
-$isButton = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
-$both = [Windows.Automation.AndCondition]::new($isBeginner, $isButton)
-$button = WaitFor 'the window offers a Beginner game' { $window.FindFirst('Descendants', $both) }
-$button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+Press (WaitFor 'the window offers a Beginner game' { Button (OpenWindow $app) 'Beginner' })
 WaitFor 'a game starts and is saved' { Test-Path $save } | Out-Null
 
 if ($Screenshot) {
@@ -48,11 +72,17 @@ if ($Screenshot) {
     $picture.Save($Screenshot)
 }
 
+if ($Previous) {
+    InstallOver $Previous
+    InstallOver $Setup
+    $app = RunningApp
+}
+
 $app.CloseMainWindow() | Out-Null
 Assert ($app.WaitForExit(10000)) 'the window closes'
 
 $before = (Get-FileHash $save).Hash
-Install
+Install $Setup
 Assert ((Get-FileHash $save).Hash -eq $before) 'installing again keeps the saved game'
 
 Get-Process Sudoku -ErrorAction SilentlyContinue | Stop-Process
