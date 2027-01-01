@@ -1,0 +1,99 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:Sudoku.App"
+        xmlns:engine="using:Sudoku.Engine"
+        x:Class="Sudoku.App.MainWindow"
+        x:DataType="app:GameViewModel"
+        Title="Sudoku"
+        Width="980" Height="720" MinWidth="720" MinHeight="600"
+        WindowStartupLocation="CenterScreen">
+  <Panel>
+    <Grid ColumnDefinitions="*,264" ColumnSpacing="28" Margin="28" IsEnabled="{Binding !IsCovered}">
+      <Panel>
+        <app:BoardView x:Name="Board" Focusable="True" FocusAdorner="{x:Null}"
+                       Game="{Binding Game}" Revision="{Binding Revision}" IsHidden="{Binding IsBoardHidden}"
+                       SelectedCell="{Binding SelectedCell}" AutomationProperties.Name="{Binding CellDescription}" />
+        <TextBlock Text="Paused" FontSize="28" FontWeight="SemiBold" IsVisible="{Binding IsPaused}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+      </Panel>
+
+      <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Center">
+        <StackPanel Spacing="2" Margin="4,0,0,8">
+          <TextBlock Classes="quiet" Text="{Binding Title}" FontSize="15" />
+          <TextBlock Text="{Binding TimeText}" FontSize="36" FontWeight="SemiBold" FontFeatures="tnum" />
+        </StackPanel>
+
+        <ItemsControl ItemsSource="{Binding Digits}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="3" ColumnSpacing="8" RowSpacing="8" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="app:DigitKey">
+              <Button Height="64" Focusable="False" AutomationProperties.Name="{Binding Label}"
+                      Command="{Binding $parent[Window].((app:GameViewModel)DataContext).EnterDigitCommand}"
+                      CommandParameter="{Binding Digit}">
+                <StackPanel>
+                  <TextBlock Text="{Binding Digit}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                  <TextBlock Classes="quiet" Text="{Binding Remaining}" FontSize="11" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+          <ToggleButton Content="Notes" IsChecked="{Binding NotesMode}" ToolTip.Tip="N" />
+          <Button Grid.Column="1" Content="Erase" Command="{Binding EraseCommand}" ToolTip.Tip="Delete" />
+        </Grid>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+          <Button Content="Undo" Command="{Binding UndoCommand}" ToolTip.Tip="Ctrl+Z" />
+          <Button Grid.Column="1" Content="Redo" Command="{Binding RedoCommand}" ToolTip.Tip="Ctrl+Y" />
+        </Grid>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+          <Button Content="{Binding PauseLabel}" Command="{Binding TogglePauseCommand}" ToolTip.Tip="P" />
+          <Button Grid.Column="1" Content="New game" Command="{Binding ChooseNewCommand}" />
+        </Grid>
+
+        <TextBlock Text="This game could not be saved. Check the free space on your disk." TextWrapping="Wrap"
+                   Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding SaveFailed}" />
+      </StackPanel>
+    </Grid>
+
+    <Panel IsVisible="{Binding IsSolved}">
+      <Border Background="{DynamicResource PageBrush}" Opacity="0.7" />
+      <Border Classes="card">
+        <StackPanel Spacing="16">
+          <TextBlock Text="Solved!" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock Classes="quiet" HorizontalAlignment="Center">
+            <Run Text="{Binding Title, Mode=OneWay}" />
+            <Run Text="in" />
+            <Run Text="{Binding TimeText, Mode=OneWay}" />
+          </TextBlock>
+          <Button Classes="accent" Content="New game" Command="{Binding ChooseNewCommand}" />
+        </StackPanel>
+      </Border>
+    </Panel>
+
+    <Panel IsVisible="{Binding IsChoosing}">
+      <Border Background="{DynamicResource PageBrush}" Opacity="0.85" />
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="New game" FontSize="26" FontWeight="SemiBold" />
+          <TextBlock Classes="quiet" Text="{Binding ChooseText}" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding Levels}" Margin="0,8,0,0" IsEnabled="{Binding !IsGenerating}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="engine:Level">
+                <Button Content="{Binding}" Margin="0,0,0,8" Background="{DynamicResource PageBrush}"
+                        Command="{Binding $parent[Window].((app:GameViewModel)DataContext).StartCommand}"
+                        CommandParameter="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="Cancel" Command="{Binding CancelNewCommand}" IsVisible="{Binding CanCancel}" />
+        </StackPanel>
+      </Border>
+    </Panel>
+  </Panel>
+</Window>

@@ -1,11 +1,13 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Sudoku.App/Sudoku.App.csproj" />
     <Project Path="src/Sudoku.Engine/Sudoku.Engine.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Sudoku.Tool/Sudoku.Tool.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Sudoku.App.Tests/Sudoku.App.Tests.csproj" />
     <Project Path="tests/Sudoku.Engine.Tests/Sudoku.Engine.Tests.csproj" />
   </Folder>
 </Solution>
