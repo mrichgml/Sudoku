@@ -1,0 +1,107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Sudoku.App"
+             xmlns:t="using:Sudoku.App.Themes"
+             x:Class="Sudoku.App.Themes.ThemesView"
+             x:DataType="t:ThemesViewModel"
+             Background="{DynamicResource PageBrush}">
+  <Grid ColumnDefinitions="300,*" ColumnSpacing="28" Margin="28">
+
+    <DockPanel IsVisible="{Binding !IsEditing}">
+      <TextBlock DockPanel.Dock="Top" Classes="page" Text="Themes" FontSize="26" FontWeight="SemiBold" Margin="0,0,0,14" />
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,12,0,0">
+        <CheckBox Content="Animations" IsChecked="{Binding Animations}" />
+        <Button Content="Open a theme file…" Click="OpenFile" />
+        <Button Classes="accent" Content="Done" Click="Close" />
+      </StackPanel>
+      <ScrollViewer>
+        <ItemsControl ItemsSource="{Binding Choices}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="t:ThemeChoice">
+              <Button Classes="choice" Classes.chosen="{Binding IsChosen}" Margin="0,0,0,8" HorizontalContentAlignment="Stretch"
+                      AutomationProperties.Name="{Binding Label}"
+                      Command="{Binding $parent[t:ThemesView].((t:ThemesViewModel)DataContext).ChooseCommand}"
+                      CommandParameter="{Binding}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                  <Border Background="{Binding Board}" BorderBrush="{Binding Edge}" BorderThickness="1" CornerRadius="6" Width="44" Height="28">
+                    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <TextBlock Text="5" Foreground="{Binding Given}" FontWeight="SemiBold" />
+                      <TextBlock Text="3" Foreground="{Binding Entered}" />
+                    </StackPanel>
+                  </Border>
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="✓" FontWeight="Bold" VerticalAlignment="Center" IsVisible="{Binding IsChosen}" />
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </DockPanel>
+
+    <DockPanel IsVisible="{Binding IsEditing}">
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,12,0,0">
+        <Button Classes="accent" Content="{Binding SaveLabel}" Command="{Binding SaveCommand}" />
+        <Button Content="Cancel" Command="{Binding CancelEditCommand}" />
+      </StackPanel>
+      <ScrollViewer>
+        <StackPanel Spacing="12">
+          <TextBlock Classes="page" Text="Edit theme" FontSize="26" FontWeight="SemiBold" />
+          <TextBox Text="{Binding Name}" MaxLength="40" PlaceholderText="Theme name" AutomationProperties.Name="Theme name" />
+          <ItemsControl ItemsSource="{Binding Fields}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="t:ColourField">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                  <TextBlock Classes="page" Text="{Binding Name}" VerticalAlignment="Center" />
+                  <ColorPicker Grid.Column="1" Color="{Binding Value, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False"
+                               Width="96" AutomationProperties.Name="{Binding Name}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Problems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="t:ReadabilityProblem">
+                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="10" Padding="12" Margin="0,0,0,8">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
+                    <Button Background="{DynamicResource PageBrush}" Foreground="{DynamicResource PageInkBrush}"
+                            IsVisible="{Binding Suggestion, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            Command="{Binding $parent[t:ThemesView].((t:ThemesViewModel)DataContext).FixCommand}" CommandParameter="{Binding}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Width="18" Height="18" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource PageQuietBrush}">
+                          <Border.Background>
+                            <SolidColorBrush Color="{Binding Suggestion, TargetNullValue=Transparent, FallbackValue=Transparent}" />
+                          </Border.Background>
+                        </Border>
+                        <TextBlock Text="Use the nearest clear shade" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+
+    <DockPanel Grid.Column="1">
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,16,0,0">
+        <TextBlock Classes="page" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <UniformGrid Rows="1" ColumnSpacing="8" IsVisible="{Binding !IsEditing}">
+          <Button Content="Copy and edit" Command="{Binding CopyCommand}" />
+          <Button Content="Edit" Command="{Binding EditCurrentCommand}" IsVisible="{Binding IsOwn}" />
+          <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsVisible="{Binding IsOwn}" />
+          <Button Content="Save to a file…" Click="SaveFile" />
+        </UniformGrid>
+      </StackPanel>
+      <!-- The preview has its own colours, so edits show here before they are kept. -->
+      <ThemeVariantScope x:Name="PreviewScope">
+        <Border Background="{DynamicResource PageBrush}" BorderBrush="{DynamicResource PageQuietBrush}" BorderThickness="1" CornerRadius="16" Padding="24">
+          <app:BoardView Game="{Binding Sample}" SelectedCell="{Binding SampleCell}" AutomationProperties.Name="Preview" />
+        </Border>
+      </ThemeVariantScope>
+    </DockPanel>
+  </Grid>
+</UserControl>

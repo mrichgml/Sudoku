@@ -11,6 +11,11 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Opened += (_, _) => Board.Focus();
+        Themes.Closed += (_, _) =>
+        {
+            Model?.CloseThemes();
+            Board.Focus();
+        };
         Closing += (_, _) => Model?.Save();
     }
 
@@ -51,6 +56,8 @@ public sealed partial class MainWindow : Window
             case Key.Left: model.MoveSelection(0, -1); return true;
             case Key.Right: model.MoveSelection(0, 1); return true;
             case Key.Escape when model.IsChoosing: model.CancelNewCommand.Execute(null); return true;
+            case Key.Escape when model is { IsShowingThemes: true, Themes.IsEditing: true }: model.Themes.CancelEditCommand.Execute(null); return true;
+            case Key.Escape when model.IsShowingThemes: model.CloseThemes(); return true;
             case Key.N when model.IsPlaying: model.NotesMode = !model.NotesMode; return true;
             case Key.P when model.TogglePauseCommand.CanExecute(null): model.TogglePauseCommand.Execute(null); return true;
             case Key.Back or Key.Delete or Key.D0 or Key.NumPad0 when model.EraseCommand.CanExecute(null):

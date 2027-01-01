@@ -96,7 +96,7 @@ public sealed class BoardView : Control
                 continue;
             }
             var wrong = game.IsConflict(cell);
-            var brush = Brush(wrong ? "ErrorBrush" : game.IsGiven(cell) ? "InkBrush" : "AccentBrush");
+            var brush = Brush(wrong ? "ErrorBrush" : game.IsGiven(cell) ? "GivenBrush" : "EnteredBrush");
             DrawText(context, digit, bounds, CellSize * 0.56, brush, game.IsGiven(cell) ? FontWeight.SemiBold : FontWeight.Normal);
             if (wrong) // A mark as well as a colour, for players who cannot tell the colours apart.
                 context.FillRectangle(brush, new Rect(bounds.X + CellSize * 0.3, bounds.Bottom - CellSize * 0.14, CellSize * 0.4, Math.Max(2, CellSize * 0.045)));
