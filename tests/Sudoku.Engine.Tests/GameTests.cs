@@ -127,4 +127,15 @@ public class GameTests
         Assert.Contains(from, text, StringComparison.Ordinal);
         Assert.Null(SavedGame.Read(text.Replace(from, to, StringComparison.Ordinal)));
     }
+
+    [Fact]
+    public void A_saved_Jigsaw_keeps_its_regions()
+    {
+        var puzzle = PuzzleGenerator.Generate(GameType.Jigsaw, Level.Easy, 5);
+        var text = SavedGame.Write(new Game(puzzle));
+        Assert.Equal(puzzle.Type.Regions, SavedGame.Read(text)!.Type.Regions);
+        Assert.Null(SavedGame.Read(text.Replace("\"regions\":\"", "\"regions\":\"1", StringComparison.Ordinal)));
+        Assert.Null(SavedGame.Read(text.Replace("\"regions\"", "\"other\"", StringComparison.Ordinal)));
+        Assert.Null(SavedGame.Read(text.Replace("\"jigsaw\"", "\"classic\"", StringComparison.Ordinal)));
+    }
 }

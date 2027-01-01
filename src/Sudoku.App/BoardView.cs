@@ -135,17 +135,31 @@ public sealed class BoardView : Control
     private void DrawLines(DrawingContext context, Rect board)
     {
         var thin = new Pen(Brush("LineBrush"), 1);
-        var thick = new Pen(Brush("StrongLineBrush"), 2);
-        foreach (var isThick in new[] { false, true }) // Thick lines go on top.
-            for (var i = 1; i < Type.Size; i++)
-            {
-                var at = i * CellSize;
-                var nudge = isThick ? 0 : 0.5;
-                if (i % Type.BoxColumns == 0 == isThick)
-                    context.DrawLine(isThick ? thick : thin, new(board.X + at + nudge, board.Y), new(board.X + at + nudge, board.Bottom));
-                if (i % Type.BoxRows == 0 == isThick)
-                    context.DrawLine(isThick ? thick : thin, new(board.X, board.Y + at + nudge), new(board.Right, board.Y + at + nudge));
-            }
+        var thick = new Pen(Brush("StrongLineBrush"), Type.Regions is null ? 2 : 3);
+        for (var i = 1; i < Type.Size; i++)
+        {
+            var at = i * CellSize + 0.5;
+            context.DrawLine(thin, new(board.X + at, board.Y), new(board.X + at, board.Bottom));
+            context.DrawLine(thin, new(board.X, board.Y + at), new(board.Right, board.Y + at));
+        }
+
+        // A thick edge wherever a box or region ends. Each reaches 1 px further, so corners join up.
+        for (var cell = 0; cell < Type.CellCount; cell++)
+        {
+            var bounds = CellBounds(cell);
+            if (Type.ColumnOf(cell) > 0 && BlockOf(cell) != BlockOf(cell - 1))
+                context.DrawLine(thick, bounds.TopLeft + new Vector(0, -1), bounds.BottomLeft + new Vector(0, 1));
+            if (Type.RowOf(cell) > 0 && BlockOf(cell) != BlockOf(cell - Type.Size))
+                context.DrawLine(thick, bounds.TopLeft + new Vector(-1, 0), bounds.TopRight + new Vector(1, 0));
+        }
+    }
+
+    private int BlockOf(int cell)
+    {
+        foreach (var house in Type.HousesOf(cell))
+            if (Type.Houses[house].IsBlock)
+                return house;
+        return -1;
     }
 
     private void DrawText(DrawingContext context, int digit, Rect bounds, double size, IBrush brush, FontWeight weight)

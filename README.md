@@ -1,6 +1,6 @@
 # Sudoku
 
-A desktop Sudoku game for Windows, Linux and, later, Mac. You can play Classic, Mini (4×4 and 6×6) and Diagonal puzzles at up to five levels, or the daily puzzle that is the same for everyone. Jigsaw and Killer come next.
+A desktop Sudoku game for Windows, Linux and, later, Mac. You can play Classic, Mini (4×4 and 6×6), Diagonal and Jigsaw puzzles at up to five levels, or the daily puzzle that is the same for everyone. Killer comes next.
 
 ## Install
 
@@ -73,12 +73,12 @@ A level is set by the hardest technique a puzzle needs, not by how many digits i
 
 | Level | Hardest technique |
 | --- | --- |
-| Beginner | Last empty cell; hidden singles in a box |
+| Beginner | Last empty cell; hidden singles in a box or region |
 | Easy | Hidden singles in a row, column or diagonal |
 | Medium | Naked singles, pointing pairs, box-line reduction |
 | Hard | Naked and hidden pairs and triples |
 | Expert | X-Wing, XY-Wing, simple colouring, Swordfish |
 
-Classic and Diagonal have every level. Small grids rarely need the harder techniques, so Mini 4×4 has Beginner only, and Mini 6×6 has every level except Hard.
+Classic, Diagonal and Jigsaw have every level. Every Jigsaw puzzle has its own region shapes. Small grids rarely need the harder techniques, so Mini 4×4 has Beginner only, and Mini 6×6 has every level except Hard.
 
 To retune levels, edit `src/Sudoku.Engine/Solving/Technique.cs`.

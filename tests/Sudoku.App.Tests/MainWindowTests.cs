@@ -332,6 +332,7 @@ public sealed class MainWindowTests : IDisposable
     [InlineData("mini4", Level.Beginner)]
     [InlineData("mini6", Level.Expert)]
     [InlineData("diagonal", Level.Medium)]
+    [InlineData("jigsaw", Level.Hard)]
     public async Task Every_game_type_can_be_played_to_the_end(string id, Level level)
     {
         var (window, model) = Open();

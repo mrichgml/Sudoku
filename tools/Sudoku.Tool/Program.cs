@@ -6,10 +6,10 @@ using Sudoku.Engine.Solving;
 
 const string Usage = """
     sudoku-tool generate [--type classic] [--level medium] [--count 1] [--seed 1] [--out file.json]
-    sudoku-tool rate     [--type classic] --puzzle <one character per cell, '.' for empty>
+    sudoku-tool rate     [--type classic] --puzzle <one character per cell, '.' for empty> [--regions <digits>]
     sudoku-tool measure  [--type all] [--level all] [--count 100] [--seed 1]
 
-    Types:  classic, mini4, mini6, diagonal
+    Types:  classic, mini4, mini6, diagonal, jigsaw (rate needs --regions: one digit per cell)
     Levels: beginner, easy, medium, hard, expert
     """;
 
@@ -25,7 +25,7 @@ try
         case "generate":
             return Generate(GameType.FromId(Option("type", "classic")), ParseLevel(Option("level", "medium")), count, seed, options.GetValueOrDefault("out"));
         case "rate":
-            return Rate(GameType.FromId(Option("type", "classic")), Option("puzzle", ""));
+            return Rate(options.TryGetValue("regions", out var regions) ? GameType.WithRegions(regions) : GameType.FromId(Option("type", "classic")), Option("puzzle", ""));
         case "measure":
             var types = Option("type", "all") is var t && t == "all" ? GameType.All : [GameType.FromId(t)];
             var only = Option("level", "all") is var l && l == "all" ? (Level?)null : ParseLevel(l);
@@ -48,7 +48,7 @@ static int Generate(GameType type, Level level, int count, ulong seed, string? f
     if (file is null)
     {
         foreach (var p in puzzles)
-            Console.WriteLine(Grid.Format(p.Givens));
+            Console.WriteLine(Grid.Format(p.Givens) + (p.Type.Regions is { } r ? $" --regions {r}" : ""));
         return 0;
     }
 
@@ -57,9 +57,9 @@ static int Generate(GameType type, Level level, int count, ulong seed, string? f
         generatorVersion = PuzzleGenerator.Version,
         type = type.Id,
         level = level.ToString().ToLowerInvariant(),
-        puzzles = puzzles.Select(p => new { seed = p.Seed, givens = Grid.Format(p.Givens), solution = Grid.Format(p.Solution) }),
+        puzzles = puzzles.Select(p => new { seed = p.Seed, givens = Grid.Format(p.Givens), regions = p.Type.Regions, solution = Grid.Format(p.Solution) }),
     };
-    File.WriteAllText(file, JsonSerializer.Serialize(set, new JsonSerializerOptions { WriteIndented = true }));
+    File.WriteAllText(file, JsonSerializer.Serialize(set, new JsonSerializerOptions { WriteIndented = true, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull }));
     Console.WriteLine($"Wrote {count} {type.Name} {level} puzzles to {file}.");
     return 0;
 }
@@ -94,9 +94,9 @@ static int Measure(IReadOnlyList<GameType> types, Level? only, int count, ulong 
                 var watch = Stopwatch.StartNew();
                 var p = PuzzleGenerator.Generate(type, level, seed + (ulong)i);
                 var ms = watch.Elapsed.TotalMilliseconds;
-                var ok = FastSolver.CountSolutions(type, p.Givens) == 1
-                    && FastSolver.Solve(type, p.Givens)!.SequenceEqual(p.Solution)
-                    && LogicSolver.Rate(type, p.Givens) == level;
+                var ok = FastSolver.CountSolutions(p.Type, p.Givens) == 1
+                    && FastSolver.Solve(p.Type, p.Givens)!.SequenceEqual(p.Solution)
+                    && LogicSolver.Rate(p.Type, p.Givens) == level;
                 return (ok, ms, givens: p.Givens.Count(d => d != 0));
             }).ToArray();
             var times = results.Select(r => r.ms).Order().ToArray();

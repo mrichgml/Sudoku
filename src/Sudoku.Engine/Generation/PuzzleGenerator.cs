@@ -22,8 +22,10 @@ public static class PuzzleGenerator
         while (true)
         {
             cancel.ThrowIfCancellationRequested();
-            if (TryOnce(type, level, random) is var (givens, solution))
-                return new(type, level, seed, givens, solution);
+            // Every Jigsaw puzzle gets regions of its own.
+            var rules = type.Id == GameType.Jigsaw.Id ? GameType.WithRegions(RegionMaker.Make(random)) : type;
+            if (TryOnce(rules, level, random) is var (givens, solution))
+                return new(rules, level, seed, givens, solution);
         }
     }
 
@@ -52,7 +54,9 @@ public static class PuzzleGenerator
 
     private static (int[] Givens, int[] Solution)? TryOnce(GameType type, Level level, StableRandom random)
     {
-        var solution = FastSolver.Solve(type, new int[type.CellCount], random)!;
+        // Some irregular regions cannot be filled, or only with a very long search, so give up early on those.
+        if (FastSolver.Solve(type, new int[type.CellCount], random, mostSteps: type.Regions is null ? int.MaxValue : 2000) is not { } solution)
+            return null;
         int[] givens = [.. solution];
         var left = type.CellCount;
         var fewest = FewestGivens(type, level);

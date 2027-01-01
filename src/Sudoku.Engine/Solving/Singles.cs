@@ -44,7 +44,7 @@ internal static class Singles
     {
         foreach (var house in g.Type.Houses)
         {
-            if (house.Kind == HouseKind.Box != (technique == Technique.HiddenSingleInBox))
+            if (house.IsBlock != (technique == Technique.HiddenSingleInBox))
                 continue;
             int once = 0, twice = 0;
             foreach (var cell in house.Cells)
