@@ -1,6 +1,6 @@
 # Sudoku
 
-A desktop Sudoku game for Windows, Linux and, later, Mac. You can play Classic at five levels. Mini and Diagonal boards and hints come next.
+A desktop Sudoku game for Windows, Linux and, later, Mac. You can play Classic, Mini (4×4 and 6×6) and Diagonal puzzles at up to five levels, or the daily puzzle that is the same for everyone. Jigsaw and Killer come next.
 
 ## Install
 
@@ -26,9 +26,14 @@ dotnet run -c Release --project src/Sudoku.App
 | N | Switch notes on or off |
 | Delete, Backspace or 0 | Erase |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
+| H | Hint, then the next step of the hint |
 | P | Pause |
 
 The game saves after every move, in `%LOCALAPPDATA%\Sudoku` on Windows and `~/.local/share/Sudoku` on Linux.
+
+## Help, hints and statistics
+
+**Help** switches three things on or off for each level: showing mistakes, filling in notes at the start, and hints. A hint explains each step that leads to the next digit. **Statistics** shows how many games you have finished, your best and average times, and your daily puzzle streak. Best times leave out games where you used a hint.
 
 ## Themes
 

@@ -15,7 +15,7 @@ public static class SavedGame
         return JsonSerializer.Serialize(new SavedGameData(
             FormatVersion, game.Type.Id, game.Puzzle.Level, game.Puzzle.Seed, Grid.Format(game.Puzzle.Givens),
             [.. game.Moves.Select(m => m.Select(c => new[] { c.Cell, c.OldValue, c.OldNotes, c.NewValue, c.NewNotes }).ToArray())],
-            game.MovesDone, game.Elapsed.TotalSeconds), SavedGameJson.Default.SavedGameData);
+            game.MovesDone, game.Elapsed.TotalSeconds, game.Hints, game.Daily), SavedGameJson.Default.SavedGameData);
     }
 
     /// <summary>Returns null when the text is damaged or comes from a newer version.</summary>
@@ -28,7 +28,7 @@ public static class SavedGame
             var type = GameType.FromId(data.Type);
             var givens = Grid.Parse(type, data.Givens);
             if (!type.Levels.Contains(data.Level) || !FastSolver.HasUniqueSolution(type, givens)
-                || data.Done < 0 || data.Done > data.Moves.Length || data.Seconds is not (>= 0 and < 1e9))
+                || data.Done < 0 || data.Done > data.Moves.Length || data.Seconds is not (>= 0 and < 1e9) || data.Hints < 0)
                 return null;
 
             bool IsValid(int[] c) => c.Length == 5 && c[0] >= 0 && c[0] < type.CellCount && givens[c[0]] == 0
@@ -39,7 +39,7 @@ public static class SavedGame
 
             var puzzle = new Puzzle(type, data.Level, data.Seed, givens, FastSolver.Solve(type, givens)!);
             return new(puzzle, data.Moves.Select(m => m.Select(c => new CellChange(c[0], c[1], c[2], c[3], c[4])).ToArray()),
-                data.Done, TimeSpan.FromSeconds(data.Seconds));
+                data.Done, TimeSpan.FromSeconds(data.Seconds)) { Hints = data.Hints, Daily = data.Daily };
         }
         catch (Exception e) when (e is JsonException or FormatException or ArgumentException)
         {
@@ -56,7 +56,9 @@ internal sealed record SavedGameData(
     [property: JsonRequired] string Givens,
     [property: JsonRequired] int[][][] Moves,
     [property: JsonRequired] int Done,
-    [property: JsonRequired] double Seconds);
+    [property: JsonRequired] double Seconds,
+    int Hints = 0,
+    DateOnly? Daily = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(SavedGameData))]

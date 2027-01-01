@@ -14,7 +14,7 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             desktop.MainWindow = new MainWindow
             {
-                DataContext = new GameViewModel(new GameStore(GameStore.DefaultFile), new ThemeManager(this, ThemeManager.DefaultFile)),
+                DataContext = new GameViewModel(new GameStore(GameStore.DefaultFile), new PlayStore(Path.GetDirectoryName(GameStore.DefaultFile)!), new ThemeManager(this, ThemeManager.DefaultFile)),
             };
         base.OnFrameworkInitializationCompleted();
     }

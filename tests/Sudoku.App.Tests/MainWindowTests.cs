@@ -23,6 +23,13 @@ public static class TestApp
         .UseSkia().WithInterFont().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }
 
+/// <summary>A clock that always says noon on Friday 1 January 2027.</summary>
+internal sealed class NewYear : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => new(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+}
+
 /// <summary>Plays the game through the real window, with simulated keys and clicks.</summary>
 public sealed class MainWindowTests : IDisposable
 {
@@ -43,7 +50,7 @@ public sealed class MainWindowTests : IDisposable
         var themes = new ThemeManager(Application.Current!, SettingsFile);
         if (themes.Animations)
             themes.SetAnimations(false); // Pictures must not catch a fade half way.
-        var model = new GameViewModel(store, themes);
+        var model = new GameViewModel(store, new PlayStore(Path.GetDirectoryName(SaveFile)!), themes, new NewYear());
         var window = new MainWindow { DataContext = model };
         window.Show();
         return (window, model);
@@ -215,7 +222,7 @@ public sealed class MainWindowTests : IDisposable
 
     public static TheoryData<string, int, int> ThemesAndSizes()
     {
-        var data = new TheoryData<string, int, int> { { "light", 720, 600 } };
+        var data = new TheoryData<string, int, int> { { "light", 720, 640 } };
         foreach (var theme in Theme.BuiltIn)
             data.Add(theme.Id, 980, 720);
         return data;
@@ -233,7 +240,7 @@ public sealed class MainWindowTests : IDisposable
         model.SelectedCell = 8;
         Dispatcher.UIThread.RunJobs();
         Screenshot(window, $"board-{theme}-{width}");
-        var last = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content is "Themes");
+        var last = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content is "Statistics");
         Assert.True(last.TranslatePoint(new Point(0, last.Bounds.Height), window)!.Value.Y <= height, "The last button must fit in the window.");
         window.Close();
     }
@@ -300,5 +307,156 @@ public sealed class MainWindowTests : IDisposable
         File.WriteAllText(SettingsFile, "damaged");
         Assert.True(new ThemeManager(Application.Current!, SettingsFile).MatchesSystem);
         Assert.Equal("damaged", File.ReadAllText(SettingsFile + ".unreadable"));
+    }
+
+    private static async Task WaitFor(Func<bool> done)
+    {
+        for (var i = 0; i < 500 && !done(); i++)
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        Assert.True(done());
+    }
+
+    private static void Solve(MainWindow window, GameViewModel model)
+    {
+        var solution = model.Game!.Puzzle.Solution;
+        for (var cell = 0; cell < solution.Count; cell++)
+            if (model.Game.Values[cell] == 0)
+            {
+                model.SelectedCell = cell;
+                Press(window, PhysicalKey.Digit1 + solution[cell] - 1);
+            }
+        Assert.True(model.IsSolved);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("mini4", Level.Beginner)]
+    [InlineData("mini6", Level.Expert)]
+    [InlineData("diagonal", Level.Medium)]
+    public async Task Every_game_type_can_be_played_to_the_end(string id, Level level)
+    {
+        var (window, model) = Open();
+        ClickButton(window, b => b.CommandParameter is GameType t && t.Id == id);
+        ClickButton(window, b => b.Content is Level l && l == level);
+        await WaitFor(() => model.Game is not null);
+        Assert.Equal(id, model.Game!.Type.Id);
+        Assert.Equal(level, model.Game.Puzzle.Level);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, $"type-{id}");
+        ClickCell(window, model.Game.Type.CellCount - 1);
+        Assert.Equal(model.Game.Type.CellCount - 1, model.SelectedCell);
+        Solve(window, model);
+        Assert.Equal(id, Assert.Single(new PlayStore(Path.GetDirectoryName(SaveFile)!).Statistics.Summaries()).Type.Id);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Daily_puzzle_is_offered_once_and_starts_a_streak()
+    {
+        var (window, model) = Open();
+        ClickButton(window, b => b.Content is string s && s.StartsWith("Today", StringComparison.Ordinal));
+        await WaitFor(() => model.Game is not null);
+        Assert.Equal(PuzzleGenerator.Daily(new DateOnly(2027, 1, 1)).Givens, model.Game!.Puzzle.Givens);
+        Assert.Equal("Daily puzzle, 1 Jan · Hard", model.Title);
+
+        // Choosing it again carries on instead of starting over.
+        model.SelectedCell = model.Game.Values.ToList().IndexOf(0);
+        Press(window, PhysicalKey.Digit1);
+        var before = model.Game;
+        ClickButton(window, b => b.Content is "New game");
+        ClickButton(window, b => b.Content is string s && s.StartsWith("Today", StringComparison.Ordinal));
+        Assert.Same(before, model.Game);
+        Assert.True(model.IsPlaying);
+
+        Press(window, PhysicalKey.Delete);
+        Solve(window, model);
+        ClickButton(window, b => b.Content is "New game" && b.Classes.Contains("accent"));
+        Assert.True(model.IsDailySolved);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "new-game-daily-done");
+        Assert.Contains("streak: 1 day.", model.Statistics.Streak, StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Hints_explain_each_step_and_then_enter_the_digit()
+    {
+        // Skip ahead to a position whose next hint needs several steps.
+        var puzzle = PuzzleGenerator.Generate(GameType.Classic, Level.Hard, 3);
+        var game = new Game(puzzle);
+        while (Engine.Solving.HintProvider.Next(puzzle, game.Values).Steps is { Count: 1 } steps)
+            game.Enter(steps[0].Placements[0].Cell, steps[0].Placements[0].Digit);
+        var (window, model) = Open(game);
+        var filled = model.Game!.Values.Count(d => d != 0);
+
+        Press(window, PhysicalKey.H);
+        Assert.Contains("Step 1 of", model.Hint!.Progress, StringComparison.Ordinal);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "hint");
+        for (var i = 0; i < 50 && model.Hint?.Placement is null; i++)
+            Press(window, PhysicalKey.H);
+        var move = model.Hint!.Placement!.Value;
+        ClickButton(window, b => b.Content is string s && s == $"Enter {move.Digit}");
+        Assert.Equal(puzzle.Solution[move.Cell], model.Game.Values[move.Cell]);
+        Assert.Equal(filled + 1, model.Game.Values.Count(d => d != 0));
+        Assert.Null(model.Hint);
+        Assert.Equal(1, model.Game.Hints);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Hints_point_out_a_mistake_first()
+    {
+        var game = new Game(Puzzle);
+        game.Enter(FirstEmpty, Puzzle.Solution[FirstEmpty] % 9 + 1);
+        var (window, model) = Open(game);
+        ClickButton(window, b => b.Content is "Hint");
+        Assert.Equal([FirstEmpty], model.Hint!.Cells);
+        ClickButton(window, b => b.Content is "OK");
+        Assert.Null(model.Hint);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Help_choices_are_remembered_for_each_level()
+    {
+        var (window, model) = Open(new Game(Puzzle));
+        Assert.True(model.AllowHints);
+        Assert.False(model.ShowMistakes);
+        model.AllowHints = false;
+        model.ShowMistakes = true;
+        model.FillNotes = true;
+        Assert.Contains(Enumerable.Range(1, 9), d => model.Game!.HasNote(FirstEmpty, d));
+        Press(window, PhysicalKey.H);
+        Assert.Null(model.Hint);
+        window.Close();
+
+        var play = new PlayStore(Path.GetDirectoryName(SaveFile)!);
+        Assert.Equal(new Help(true, true, false), play.HelpFor(Level.Medium));
+        Assert.Equal(Help.For(Level.Hard), play.HelpFor(Level.Hard));
+    }
+
+    [AvaloniaFact]
+    public void Statistics_are_shown()
+    {
+        var store = new PlayStore(Path.GetDirectoryName(SaveFile)!);
+        foreach (var (type, level, seconds, hints) in new[] { (GameType.Classic, Level.Easy, 411, 0), (GameType.Classic, Level.Hard, 1502, 2), (GameType.Mini4, Level.Beginner, 38, 0), (GameType.Diagonal, Level.Medium, 3905, 0) })
+        {
+            var puzzle = PuzzleGenerator.Generate(type, level, 1);
+            var game = new Game(puzzle) { Elapsed = TimeSpan.FromSeconds(seconds), Hints = hints, Daily = type == GameType.Classic ? new DateOnly(2027, 1, 1) : null };
+            for (var cell = 0; cell < type.CellCount; cell++)
+                game.Enter(cell, puzzle.Solution[cell]);
+            store.Statistics.Add(game);
+        }
+        Assert.True(store.SaveStatistics());
+
+        var (window, model) = Open(new Game(Puzzle));
+        ClickButton(window, b => b.Content is "Statistics");
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "statistics");
+        Assert.Equal(4, model.Statistics.Rows.Count);
+        Assert.Contains(model.Statistics.Rows, r => r is { Best: "–", Average: "25:02" });
+        Press(window, PhysicalKey.Escape);
+        Assert.True(model.IsPlaying);
+        window.Close();
     }
 }

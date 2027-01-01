@@ -28,6 +28,13 @@ public sealed class Game
     public GameType Type => Puzzle.Type;
     public IReadOnlyList<int> Values => _values;
     public TimeSpan Elapsed { get; set; }
+
+    /// <summary>How many hints the player has asked for.</summary>
+    public int Hints { get; set; }
+
+    /// <summary>The date, when this is a daily puzzle.</summary>
+    public DateOnly? Daily { get; init; }
+
     public bool CanUndo => _done > 0 && !IsSolved;
     public bool CanRedo => _done < _moves.Count;
     public bool IsSolved => _values.AsSpan().SequenceEqual(Puzzle.Solution.ToArray());
@@ -50,6 +57,27 @@ public sealed class Game
                 if (_values[peer] == _values[cell])
                     return true;
         return false;
+    }
+
+    /// <summary>Whether a cell holds a digit that is not in the solution.</summary>
+    public bool IsMistake(int cell) => _values[cell] != 0 && _values[cell] != Puzzle.Solution[cell];
+
+    /// <summary>Notes every digit that the rules still allow in each empty cell.</summary>
+    public bool FillNotes()
+    {
+        var move = new List<CellChange>();
+        for (var cell = 0; cell < Type.CellCount; cell++)
+        {
+            if (_values[cell] != 0)
+                continue;
+            var notes = Type.AllDigits;
+            foreach (var peer in Type.PeersOf(cell))
+                if (_values[peer] != 0)
+                    notes &= ~Bit(_values[peer]);
+            if (notes != _notes[cell])
+                move.Add(new(cell, 0, _notes[cell], 0, notes));
+        }
+        return move.Count > 0 && Do([.. move]);
     }
 
     /// <summary>Writes a digit, or clears it if it is already there. Matching notes nearby are tidied away.</summary>

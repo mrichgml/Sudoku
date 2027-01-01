@@ -27,7 +27,19 @@ public static class PuzzleGenerator
         }
     }
 
-    /// <summary>The puzzle everyone gets on a date. It is worked out from the date, so needs no server.</summary>
+    /// <summary>The level of the daily puzzle: easy on Monday, rising to Expert on Sunday.</summary>
+    public static Level DailyLevel(DateOnly date) => date.DayOfWeek switch
+    {
+        DayOfWeek.Monday or DayOfWeek.Tuesday => Level.Easy,
+        DayOfWeek.Wednesday or DayOfWeek.Thursday => Level.Medium,
+        DayOfWeek.Friday or DayOfWeek.Saturday => Level.Hard,
+        _ => Level.Expert,
+    };
+
+    /// <summary>The Classic puzzle everyone gets on a date.</summary>
+    public static Puzzle Daily(DateOnly date, CancellationToken cancel = default) => Daily(GameType.Classic, DailyLevel(date), date, cancel);
+
+    /// <summary>A puzzle for a date, type and level. It is worked out from the date, so needs no server.</summary>
     public static Puzzle Daily(GameType type, Level level, DateOnly date, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(type);
